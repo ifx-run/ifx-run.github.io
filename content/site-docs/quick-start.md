@@ -96,7 +96,7 @@ let mut scratch = FrameScratch::for_public_frame(
 let reset_ix = scratch.ix_reset();
 let one = scratch.let_const_u64(1)?;
 let let_ix = scratch.ix_let_single(&one)?;
-let assert_ix = scratch.ix_assert(&expr::non_zero(expr::r(&one)))?;
+let assert_ix = scratch.ix_assert(&expr::non_zero(one.as_expr()))?;
 // send [reset_ix, let_ix, assert_ix]
 ```
 
