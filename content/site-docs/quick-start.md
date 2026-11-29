@@ -2,15 +2,15 @@
 
 Install an Ifx SDK, run a **two-tx** Frame flow (create once → business with `ixReset`), then paste the wire into the [Explorer](/explorer) to verify offline.
 
-Pin **`0.1.3`**. Omitted `programId` targets **mainnet** (`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`). Localnet / devnet: pass `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`.
+Pin **`0.1.4`**. Omitted `programId` targets **mainnet** (`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`). Localnet / devnet: pass `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`.
 
 ## Pick a language
 
 | SDK | Install | Examples |
 |-----|---------|----------|
-| **TypeScript** | `npm i @ifx-run/sdk@0.1.3 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
-| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.1.3` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
-| **Rust** | `cargo add ifx-sdk@0.1.3` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
+| **TypeScript** | `npm i @ifx-run/sdk@0.1.4 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
+| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.1.4` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
+| **Rust** | `cargo add ifx-sdk@0.1.4` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
 
 ## Shape (all languages)
 
@@ -73,7 +73,7 @@ resetIx := s.IxReset()
 one, err := s.LetConstU64(1)
 // handle err
 letIx, err := s.IxLet(one)
-assertIx, err := s.IxAssert(expr.NonZero(expr.Ref(one.Index)))
+assertIx, err := s.IxAssert(expr.NonZero(one))
 // build + send tx with resetIx, letIx, assertIx
 _ = []solana.Instruction{resetIx, letIx, assertIx}
 ```

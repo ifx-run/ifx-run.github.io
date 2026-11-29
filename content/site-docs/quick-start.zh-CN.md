@@ -2,15 +2,15 @@
 
 安装 Ifx SDK，按 **两笔交易** 走通 Frame（先 create 一次 → 业务笔以 `ixReset` 开头），再到 [浏览器](/explorer) 粘贴 wire 做离线校验。
 
-请锁定 **`0.1.3`**。省略 `programId` 时默认打 **主网**（`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`）。Localnet / Devnet 请显式传入 `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`。
+请锁定 **`0.1.4`**。省略 `programId` 时默认打 **主网**（`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`）。Localnet / Devnet 请显式传入 `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`。
 
 ## 选择语言
 
 | SDK | 安装 | 示例 |
 |-----|------|------|
-| **TypeScript** | `npm i @ifx-run/sdk@0.1.3 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
-| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.1.3` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
-| **Rust** | `cargo add ifx-sdk@0.1.3` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
+| **TypeScript** | `npm i @ifx-run/sdk@0.1.4 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
+| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.1.4` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
+| **Rust** | `cargo add ifx-sdk@0.1.4` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
 
 ## 固定形态（三语言相同）
 
@@ -73,7 +73,7 @@ resetIx := s.IxReset()
 one, err := s.LetConstU64(1)
 // handle err
 letIx, err := s.IxLet(one)
-assertIx, err := s.IxAssert(expr.NonZero(expr.Ref(one.Index)))
+assertIx, err := s.IxAssert(expr.NonZero(one))
 // 组装并发送含 resetIx, letIx, assertIx 的交易
 _ = []solana.Instruction{resetIx, letIx, assertIx}
 ```
