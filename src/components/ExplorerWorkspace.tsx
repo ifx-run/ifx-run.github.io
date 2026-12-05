@@ -235,9 +235,17 @@ export function ExplorerWorkspace() {
       }
       const primary = deduped.find((r) => r.wire?.trim() && r.explored)
       if (primary?.wire) setStoredWire(primary.wire)
+      // Keep every non-empty slot in the shareable URL — including pending
+      // signatures and decode errors — so a partial decode cannot shrink the
+      // session down to “Tx 2 only”.
       const urlSegs = deduped
-        .filter((r) => r.explored || r.needsSigRpc)
-        .map((r) => urlSegmentForSlot(r))
+        .map((r) => {
+          if (!r.ingress.trim()) return null
+          return (
+            urlSegmentForSlot(r) ??
+            (r.needsSigRpc || r.error ? r.ingress.trim() : null)
+          )
+        })
         .filter((s): s is string => Boolean(s))
       syncExplorerUrl(urlSegs)
     },
@@ -365,7 +373,19 @@ export function ExplorerWorkspace() {
         setSlots(current.length > 0 ? current : [''])
         const primary = current.find((s) => s.trim())
         if (primary) setStoredWire(primary)
-        loadSlots(current, rpc, opts)
+        const results = loadSlots(current, rpc, opts)
+        // A later cached tx must not leave earlier failed/pending signatures stuck
+        // with no retry UI once something else has already decoded.
+        const stillPending = results.some(
+          (r) =>
+            r.needsSigRpc &&
+            looksLikeSignature(r.ingress) &&
+            !hasCachedWireForSignature(r.ingress),
+        )
+        if (stillPending && !ac.signal.aborted) {
+          // Surface the RPC panel; do not recurse fetches forever here.
+          setIngressExpanded(true)
+        }
       } catch (e) {
         if (ac.signal.aborted) return
         if (e instanceof Error) setSigFetchError(e.message)
@@ -626,7 +646,9 @@ export function ExplorerWorkspace() {
     slotResults.find((r) => r.wire?.trim())?.wire?.trim() ??
     slotDisplayWire(slots[0] ?? '', slotResults[0]) ??
     ''
-  const showSigRpc = slotResults.some((r) => r.needsSigRpc) && !session?.decodedCount
+  // Keep offering signature fetch while any slot still needs RPC — even if a
+  // later continuation already decoded (deep links used to hide this panel).
+  const showSigRpc = slotResults.some((r) => r.needsSigRpc)
   const hasInput = filledSlots.length > 0
   const canCollapseIngress = Boolean(session?.decodedCount)
   const ingressCollapsed = canCollapseIngress && !ingressExpanded
@@ -978,19 +1000,40 @@ export function ExplorerWorkspace() {
             </div>
           )}
 
-          {session.txs.map((tx, i) =>
-            tx.explored ? (
-              <PacketPanel
-                key={`pkt-${i}`}
-                result={tx.explored}
-                heading={
-                  session.txs.length > 1
-                    ? t.continuationTxLabel(i + 1)
-                    : undefined
-                }
-              />
-            ) : null,
-          )}
+          {session.txs.map((tx, i) => {
+            if (tx.explored) {
+              return (
+                <PacketPanel
+                  key={`pkt-${i}`}
+                  result={tx.explored}
+                  heading={
+                    session.txs.length > 1
+                      ? t.continuationTxLabel(i + 1)
+                      : undefined
+                  }
+                />
+              )
+            }
+            if (session.txs.length > 1 && tx.ingress.trim()) {
+              return (
+                <section
+                  key={`pkt-pending-${i}`}
+                  className="panel packet-panel packet-panel-pending"
+                  role="status"
+                >
+                  <h2>{t.continuationTxLabel(i + 1)} · {t.packet}</h2>
+                  <p className="muted">
+                    {tx.error
+                      ? tx.error
+                      : slotResults[i]?.needsSigRpc
+                        ? t.sigRpcWhy
+                        : t.loading}
+                  </p>
+                </section>
+              )
+            }
+            return null
+          })}
 
           {showAltRpc && (
             <section className="panel alt-rpc-panel" aria-live="polite">

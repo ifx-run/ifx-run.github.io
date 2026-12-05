@@ -670,6 +670,16 @@ textarea {
   color: var(--text);
 }
 
+.packet-panel-pending {
+  opacity: 0.92;
+}
+
+.packet-panel-pending p {
+  margin: 0.35rem 0 0;
+  line-height: 1.45;
+  font-size: 0.88rem;
+}
+
 .timeline-tx-sep {
   list-style: none;
   margin: 0.85rem 0 0.35rem;
