@@ -33,6 +33,7 @@ import {
   type SessionInstruction,
 } from '../lib/solana/continuation-session'
 import {
+  dedupeSlotResults,
   exploreSlot,
   resolveSlotAlts,
   urlSegmentForSlot,
@@ -184,29 +185,35 @@ export function ExplorerWorkspace() {
 
   const applySlotDecode = useCallback(
     (results: SlotExploreResult[], opts?: { collapse?: boolean }) => {
-      setSlotResults(results)
-      const merged = mergeContinuationSession(results)
-      setSession(merged.decodedCount > 0 || results.some((r) => r.error) ? merged : null)
-      const firstError = results.find((r) => r.error)?.error ?? null
+      const deduped = dedupeSlotResults(results, t.duplicateTxWarn)
+      setSlotResults(deduped)
+      const merged = mergeContinuationSession(deduped)
+      setSession(
+        merged.decodedCount > 0 || deduped.some((r) => r.error)
+          ? merged
+          : null,
+      )
+      const firstError = deduped.find((r) => r.error)?.error ?? null
       setError(firstError)
       setSigFetchError(null)
       if (opts?.collapse !== false && merged.decodedCount > 0) {
         setIngressExpanded(false)
       }
-      for (const r of results) {
+      for (const r of deduped) {
         const wire = r.wire?.trim()
         if (!wire || !r.explored) continue
         rememberDecodedWire(wire)
         if (r.explored.signature) rememberSignatureWire(r.explored.signature, wire)
       }
-      const primary = results.find((r) => r.wire?.trim())
+      const primary = deduped.find((r) => r.wire?.trim() && r.explored)
       if (primary?.wire) setStoredWire(primary.wire)
-      const urlSegs = results
+      const urlSegs = deduped
+        .filter((r) => r.explored || r.needsSigRpc)
         .map((r) => urlSegmentForSlot(r))
         .filter((s): s is string => Boolean(s))
       syncExplorerUrl(urlSegs)
     },
-    [syncExplorerUrl],
+    [syncExplorerUrl, t.duplicateTxWarn],
   )
 
   const resolveAltsForSession = useCallback(

@@ -133,6 +133,8 @@ export const copy = {
     continuationTxLabel: (n: number) => `Tx ${n}`,
     urlTooLongWarn:
       'This continuation session is too large for a shareable URL. It stays in this tab; shorten wires or use signatures.',
+    duplicateTxWarn:
+      'This transaction is already in the session. Each transaction can appear only once.',
     findRefs: (n: number) => `refs · ${n}`,
     noRefs: 'no refs',
     refsModalTitle: (binding: string) => `References to ${binding}`,
@@ -308,6 +310,7 @@ export const copy = {
     continuationTxLabel: (n: number) => `交易 ${n}`,
     urlTooLongWarn:
       '续写会话太大，无法写入可分享的 URL。当前标签页内仍可浏览；可改用签名或缩短 wire。',
+    duplicateTxWarn: '该交易已在会话中。同一笔交易只能出现一次。',
     findRefs: (n: number) => `引用 · ${n}`,
     noRefs: '无引用',
     refsModalTitle: (binding: string) => `${binding} 的引用`,
