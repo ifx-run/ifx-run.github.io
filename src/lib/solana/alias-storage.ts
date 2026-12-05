@@ -30,8 +30,29 @@ export function wireAliasBagKey(wire: string): string {
   }
 }
 
+/**
+ * Alias bag for one wire, or a continuation session (`s:w:…+w:…`).
+ * Callers may also pass an already-canonical bag key.
+ */
+export function aliasBagKeyForWires(wires: readonly string[]): string {
+  const trimmed = wires.map((w) => w.trim()).filter(Boolean)
+  if (trimmed.length === 0) return 'raw:'
+  if (trimmed.length === 1) return wireAliasBagKey(trimmed[0]!)
+  return `s:${trimmed.map((w) => wireAliasBagKey(w)).join('+')}`
+}
+
 function isCanonicalKey(key: string): boolean {
-  return key.startsWith('w:') || key.startsWith('raw:')
+  return (
+    key.startsWith('w:') || key.startsWith('raw:') || key.startsWith('s:')
+  )
+}
+
+/** Accept a wire paste or an already-canonical bag key. */
+function resolveBagKey(wireOrKey: string): string {
+  const trimmed = wireOrKey.trim()
+  if (!trimmed) return 'raw:'
+  if (isCanonicalKey(trimmed)) return trimmed
+  return wireAliasBagKey(trimmed)
 }
 
 /** Rewrite legacy wire-string keys to byte fingerprints (idempotent). */
@@ -84,27 +105,27 @@ function writeBag(map: AliasBag): void {
   }
 }
 
-/** Aliases keyed by transaction wire bytes; cleared when that wire is cleared. */
-export function getStoredAliases(wire: string): Record<string, string> {
-  const key = wireAliasBagKey(wire)
+/** Aliases keyed by transaction wire bytes (or session bag key). */
+export function getStoredAliases(wireOrKey: string): Record<string, string> {
+  const key = resolveBagKey(wireOrKey)
   if (key === 'raw:') return {}
   return { ...(readBag()[key] ?? {}) }
 }
 
 /**
- * Display map for a wire: global address names under local overrides.
+ * Display map for a wire/session: global address names under local overrides.
  * Binding keys (`frame:index`) only exist locally.
  */
-export function getMergedAliases(wire: string): Record<string, string> {
-  return { ...getGlobalAddressAliasMap(), ...getStoredAliases(wire) }
+export function getMergedAliases(wireOrKey: string): Record<string, string> {
+  return { ...getGlobalAddressAliasMap(), ...getStoredAliases(wireOrKey) }
 }
 
 export function setStoredAlias(
-  wire: string,
+  wireOrKey: string,
   aliasKey: string,
   name: string,
 ): void {
-  const key = wireAliasBagKey(wire)
+  const key = resolveBagKey(wireOrKey)
   if (key === 'raw:') return
   const map = readBag()
   const entry = { ...(map[key] ?? {}) }
@@ -116,13 +137,13 @@ export function setStoredAlias(
   writeBag(map)
 }
 
-export function clearStoredAliases(wire?: string): void {
+export function clearStoredAliases(wireOrKey?: string): void {
   try {
-    if (wire === undefined) {
+    if (wireOrKey === undefined) {
       localStorage.removeItem(STORAGE_KEY)
       return
     }
-    const key = wireAliasBagKey(wire)
+    const key = resolveBagKey(wireOrKey)
     if (key === 'raw:') return
     const map = readBag()
     if (!(key in map)) return
@@ -133,12 +154,12 @@ export function clearStoredAliases(wire?: string): void {
   }
 }
 
-/** Replace all aliases for this wire (empty map clears). */
+/** Replace all aliases for this wire/session (empty map clears). */
 export function replaceStoredAliases(
-  wire: string,
+  wireOrKey: string,
   aliases: Record<string, string>,
 ): void {
-  const key = wireAliasBagKey(wire)
+  const key = resolveBagKey(wireOrKey)
   if (key === 'raw:') return
   const map = readBag()
   const cleaned: Record<string, string> = {}

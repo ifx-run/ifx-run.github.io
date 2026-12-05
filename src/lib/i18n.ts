@@ -117,6 +117,22 @@ export const copy = {
     payloadBytes: 'payload bytes after disc',
     missingFrameResetWarn:
       'No create_frame / reset_frame before this let in the transaction. Binding indexes are shown from $0 — they may continue from an earlier tx in the same bundle.',
+    addContinuation: 'Add continuation',
+    removeContinuation: 'Remove continuation',
+    continuationHelpTitle: 'What is a continuation?',
+    continuationHelpClose: 'Close',
+    continuationHelpBody1:
+      'A continuation tx keeps using the same Frame tape and $N bindings from the previous tx — it does not call reset_frame.',
+    continuationHelpBody2:
+      'That is only safe when the txs are ordered atomically (e.g. the same landed Jito bundle) or you use a private Frame so nothing else can write the Frame between them.',
+    continuationHelpBody3:
+      'This explorer does not verify landing or interleaving. It only numbers $N and jumps by the order you paste.',
+    continuationHelpDocs: 'Bundles docs',
+    continuationSession: (n: number) =>
+      n === 1 ? '1 transaction' : `Continuation session · ${n} txs`,
+    continuationTxLabel: (n: number) => `Tx ${n}`,
+    urlTooLongWarn:
+      'This continuation session is too large for a shareable URL. It stays in this tab; shorten wires or use signatures.',
     findRefs: (n: number) => `refs · ${n}`,
     noRefs: 'no refs',
     refsModalTitle: (binding: string) => `References to ${binding}`,
@@ -276,6 +292,22 @@ export const copy = {
     payloadBytes: 'discriminator 后的 payload 字节',
     missingFrameResetWarn:
       '本交易在此 let 之前没有 create_frame / reset_frame。绑定下标按 $0 起算展示 — 若与同 bundle 前一笔交易衔接，实际下标可能不是从 0 开始。',
+    addContinuation: '追加续写交易',
+    removeContinuation: '移除续写',
+    continuationHelpTitle: '什么是续写交易？',
+    continuationHelpClose: '关闭',
+    continuationHelpBody1:
+      '续写交易继续使用前一笔留下的 Frame tape 与 $N 绑定——不再调用 reset_frame。',
+    continuationHelpBody2:
+      '仅在交易顺序有原子保证时才安全（例如同一笔已落地的 Jito bundle），或使用私有 Frame，确保两笔之间没有其他交易写入该 Frame。',
+    continuationHelpBody3:
+      '本浏览器不验证是否真的落地或中间有无插队；只按你粘贴的顺序标注 $N 并支持跳转。',
+    continuationHelpDocs: 'Bundles 文档',
+    continuationSession: (n: number) =>
+      n === 1 ? '1 笔交易' : `续写会话 · ${n} 笔`,
+    continuationTxLabel: (n: number) => `交易 ${n}`,
+    urlTooLongWarn:
+      '续写会话太大，无法写入可分享的 URL。当前标签页内仍可浏览；可改用签名或缩短 wire。',
     findRefs: (n: number) => `引用 · ${n}`,
     noRefs: '无引用',
     refsModalTitle: (binding: string) => `${binding} 的引用`,

@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  Fragment,
   useMemo,
   useRef,
   useState,
@@ -10,18 +11,34 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import {
-  explorerIngressFromLocation,
-  explorerIngressFromParam,
   explorerIngressFromSearchParams,
+  explorerIngressListFromLocation,
+  explorerIngressListFromPathname,
   explorerPath,
+  explorerPathFromIngresses,
   hasExplorerSearchIngress,
+  sameIngressList,
 } from '../lib/explorer-params'
 import {
-  exploreFromWire,
-  exploreFromWireResolvingAlts,
+  mergeContinuationSession,
+  type ContinuationSession,
+  type SessionInstruction,
+} from '../lib/solana/continuation-session'
+import {
+  exploreSlot,
+  resolveSlotAlts,
+  urlSegmentForSlot,
+  type SlotExploreResult,
+} from '../lib/solana/explore-slot'
+import {
   type ExploredInstruction,
   type ExploredTransaction,
 } from '../lib/solana/parse-tx'
@@ -73,7 +90,6 @@ import { solscanAccountUrl, solscanTxUrl } from '../lib/solana/solscan'
 import { fetchWireBySignature } from '../lib/solana/fetch-tx'
 import { looksLikeSignature } from '../lib/solana/signature'
 import {
-  getCachedWireForSignature,
   hasCachedWireForSignature,
   rememberSignatureWire,
 } from '../lib/solana/signature-wire-cache'
@@ -100,9 +116,9 @@ const DATA_ENCODINGS: DataEncoding[] = ['hex', 'base58', 'base64']
 const AUTO_DECODE_MS = 280
 
 export function ExplorerWorkspace() {
-  const { t } = useApp()
-  const { ingress: ingressParam } = useParams()
+  const { t, lang } = useApp()
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
   const inputId = useId()
   const rpcId = useId()
@@ -111,87 +127,108 @@ export function ExplorerWorkspace() {
   const decodeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ingressRef = useRef<HTMLFormElement | null>(null)
   const importFileRef = useRef<HTMLInputElement | null>(null)
-  /** Avoid re-applying the same deep-link when the route param churns. */
+  /** Serialized filled ingress list last applied from the URL. */
   const bootstrappedUrlRef = useRef<string | null>(null)
 
-  const [input, setInput] = useState(
-    () => explorerIngressFromLocation() ?? getStoredWire(),
-  )
+  const [slots, setSlots] = useState<string[]>(() => {
+    const fromLoc = explorerIngressListFromLocation()
+    if (fromLoc.length > 0) return fromLoc
+    const stored = getStoredWire()
+    return stored ? [stored] : ['']
+  })
   const [rpcDraft, setRpcDraft] = useState(() => getStoredRpcUrl())
-  const [result, setResult] = useState<ExploredTransaction | null>(null)
+  const [session, setSession] = useState<ContinuationSession | null>(null)
+  const [slotResults, setSlotResults] = useState<SlotExploreResult[]>([])
   const [error, setError] = useState<string | null>(null)
   const [rpcError, setRpcError] = useState<string | null>(null)
   const [sigFetchError, setSigFetchError] = useState<string | null>(null)
+  const [urlTooLong, setUrlTooLong] = useState(false)
   const [resolving, setResolving] = useState(false)
   const [fetchingSig, setFetchingSig] = useState(false)
-  /** Collapses on successful decode; outside click also collapses when result exists. */
   const [ingressExpanded, setIngressExpanded] = useState(true)
-  /** Bumps when aliases change without a wire-key change (e.g. import). */
   const [aliasEpoch, setAliasEpoch] = useState(0)
   const [globalAliasOpen, setGlobalAliasOpen] = useState(false)
   const [rpcSettingsOpen, setRpcSettingsOpen] = useState(false)
+  const [continuationHelpOpen, setContinuationHelpOpen] = useState(false)
 
-  /**
-   * Keep `/explorer/:ingress` aligned with the active tx.
-   * Prefer signature/hash when known (short); otherwise the path may hold wire.
-   */
   const syncExplorerUrl = useCallback(
-    (ingress: string | null) => {
-      const value = ingress?.trim() || null
-      bootstrappedUrlRef.current = value ?? ''
-      const current = explorerIngressFromParam(ingressParam)
+    (segments: string[]) => {
+      const filled = segments.map((s) => s.trim()).filter(Boolean)
+      bootstrappedUrlRef.current = filled.join('\0')
+      const current = explorerIngressListFromPathname(location.pathname)
       const needsQueryStrip = hasExplorerSearchIngress(searchParams)
-      if (value === current && !needsQueryStrip) return
-      navigate(explorerPath(value), { replace: true })
+      if (sameIngressList(filled, current) && !needsQueryStrip) {
+        setUrlTooLong(false)
+        return
+      }
+      const { path, tooLong } = explorerPathFromIngresses(filled)
+      if (tooLong) {
+        setUrlTooLong(true)
+        return
+      }
+      setUrlTooLong(false)
+      navigate(path, { replace: true })
     },
-    [ingressParam, navigate, searchParams],
+    [location.pathname, navigate, searchParams],
   )
 
-  const applyResult = useCallback(
-    (explored: ExploredTransaction, rawWire: string) => {
-      setResult(explored)
-      setIngressExpanded(false)
+  const clearResult = useCallback(() => {
+    setSession(null)
+    setSlotResults([])
+    setError(null)
+    setRpcError(null)
+    setSigFetchError(null)
+    setUrlTooLong(false)
+    setIngressExpanded(true)
+  }, [])
+
+  const applySlotDecode = useCallback(
+    (results: SlotExploreResult[], opts?: { collapse?: boolean }) => {
+      setSlotResults(results)
+      const merged = mergeContinuationSession(results)
+      setSession(merged.decodedCount > 0 || results.some((r) => r.error) ? merged : null)
+      const firstError = results.find((r) => r.error)?.error ?? null
+      setError(firstError)
       setSigFetchError(null)
-      const wire = rawWire.trim()
-      if (wire) {
-        rememberDecodedWire(wire)
-        if (explored.signature) rememberSignatureWire(explored.signature, wire)
+      if (opts?.collapse !== false && merged.decodedCount > 0) {
+        setIngressExpanded(false)
       }
-      // Prefer signature/hash in the path; fall back to wire when unsigned.
-      syncExplorerUrl(explored.signature ?? (wire ? wire : null))
+      for (const r of results) {
+        const wire = r.wire?.trim()
+        if (!wire || !r.explored) continue
+        rememberDecodedWire(wire)
+        if (r.explored.signature) rememberSignatureWire(r.explored.signature, wire)
+      }
+      const primary = results.find((r) => r.wire?.trim())
+      if (primary?.wire) setStoredWire(primary.wire)
+      const urlSegs = results
+        .map((r) => urlSegmentForSlot(r))
+        .filter((s): s is string => Boolean(s))
+      syncExplorerUrl(urlSegs)
     },
     [syncExplorerUrl],
   )
 
-  const clearResult = useCallback(() => {
-    setResult(null)
-    setError(null)
-    setRpcError(null)
-    setSigFetchError(null)
-    setIngressExpanded(true)
-  }, [])
-
-  const resolveAltsForWire = useCallback(
-    async (wire: string, rpc: string) => {
-      const value = wire.trim()
+  const resolveAltsForSession = useCallback(
+    async (results: SlotExploreResult[], rpc: string) => {
       const rpcUrl = rpc.trim()
-      if (!value || !rpcUrl) return
-
+      if (!rpcUrl) return
       abortRef.current?.abort()
       const ac = new AbortController()
       abortRef.current = ac
-
       setStoredRpcUrl(rpcUrl)
       setResolving(true)
       setRpcError(null)
-
       try {
-        const explored = await exploreFromWireResolvingAlts(
-          value,
-          rpcUrl,
-          ac.signal,
-        )
-        if (!ac.signal.aborted) applyResult(explored, value)
+        const next = [...results]
+        for (let i = 0; i < next.length; i++) {
+          const slot = next[i]!
+          if (!slot.wire || !slot.explored?.needsAltRpc) continue
+          const explored = await resolveSlotAlts(slot.wire, rpcUrl, ac.signal)
+          if (ac.signal.aborted) return
+          next[i] = { ...slot, explored, error: null, needsSigRpc: false }
+        }
+        if (!ac.signal.aborted) applySlotDecode(next)
       } catch (e) {
         if (ac.signal.aborted) return
         if (e instanceof Error) setRpcError(e.message)
@@ -200,56 +237,42 @@ export function ExplorerWorkspace() {
         if (!ac.signal.aborted) setResolving(false)
       }
     },
-    [applyResult, t],
+    [applySlotDecode, t],
   )
 
-  /** Offline decode; if ALTs need RPC and we already have a URL, resolve in one step. */
-  const loadWire = useCallback(
-    (wire: string, rpcHint?: string) => {
-      const value = wire.trim()
-      if (!value) {
+  const loadSlots = useCallback(
+    (nextSlots: string[], rpcHint?: string) => {
+      const results = nextSlots.map((s) => exploreSlot(s))
+      const anyFilled = results.some((r) => r.ingress.trim())
+      if (!anyFilled) {
         clearResult()
-        return
+        syncExplorerUrl([])
+        return results
       }
-      setError(null)
-      setRpcError(null)
-      setSigFetchError(null)
-      try {
-        const explored = exploreFromWire(value)
-        applyResult(explored, value)
-        const rpc = (rpcHint ?? rpcDraft).trim()
-        if (explored.needsAltRpc && rpc) {
-          void resolveAltsForWire(value, rpc)
-        }
-      } catch (e) {
-        setResult(null)
-        if (e instanceof Error) setError(e.message)
-        else setError(t.errorGeneric)
+      applySlotDecode(results)
+      const rpc = (rpcHint ?? rpcDraft).trim()
+      if (rpc && results.some((r) => r.explored?.needsAltRpc)) {
+        void resolveAltsForSession(results, rpc)
       }
+      return results
     },
-    [applyResult, clearResult, resolveAltsForWire, rpcDraft, t],
+    [
+      applySlotDecode,
+      clearResult,
+      resolveAltsForSession,
+      rpcDraft,
+      syncExplorerUrl,
+    ],
   )
 
-  const applyWireFromSignature = useCallback(
-    (sig: string, wire: string, rpcHint?: string) => {
-      rememberSignatureWire(sig, wire)
-      setInput(wire)
-      setStoredWire(wire)
-      loadWire(wire, rpcHint)
-    },
-    [loadWire],
-  )
-
-  const fetchBySignature = useCallback(
-    async (sigOverride?: string, rpcOverride?: string) => {
-      const sig = (sigOverride ?? input).trim()
+  const fetchSignatureSlot = useCallback(
+    async (slotIndex: number, sig: string, rpcOverride?: string) => {
       const rpc = (rpcOverride ?? rpcDraft).trim()
       if (!looksLikeSignature(sig) || !rpc) return
 
       abortRef.current?.abort()
       const ac = new AbortController()
       abortRef.current = ac
-
       setStoredRpcUrl(rpc)
       setFetchingSig(true)
       setSigFetchError(null)
@@ -262,8 +285,15 @@ export function ExplorerWorkspace() {
           ac.signal,
         )
         if (ac.signal.aborted) return
-        // Same RPC continues into ALT resolve when the wire needs it.
-        applyWireFromSignature(String(signature), wireBase64, rpc)
+        rememberSignatureWire(String(signature), wireBase64)
+        setStoredWire(wireBase64)
+        setSlots((prev) => {
+          const updated = [...prev]
+          while (updated.length <= slotIndex) updated.push('')
+          updated[slotIndex] = wireBase64
+          loadSlots(updated, rpc)
+          return updated
+        })
       } catch (e) {
         if (ac.signal.aborted) return
         if (e instanceof Error) setSigFetchError(e.message)
@@ -272,109 +302,91 @@ export function ExplorerWorkspace() {
         if (!ac.signal.aborted) setFetchingSig(false)
       }
     },
-    [applyWireFromSignature, input, rpcDraft, t],
+    [loadSlots, rpcDraft, t],
   )
 
   const run = useCallback(
-    (raw: string) => {
-      const value = raw.trim()
-      if (!value) {
-        clearResult()
-        syncExplorerUrl(null)
-        return
-      }
-
-      if (looksLikeSignature(value)) {
-        // Address bar tracks the requested hash even before wire arrives.
-        syncExplorerUrl(value)
-        const cached = getCachedWireForSignature(value)
-        if (cached) {
-          applyWireFromSignature(value, cached)
-          return
-        }
-        abortRef.current?.abort()
-        setResult(null)
-        setError(null)
-        setRpcError(null)
-        setSigFetchError(null)
+    (nextSlots: string[]) => {
+      const normalized =
+        nextSlots.length === 0 ? [''] : nextSlots.map((s) => s)
+      const results = loadSlots(normalized)
+      const pendingSig = results.findIndex((r) => r.needsSigRpc)
+      if (pendingSig >= 0) {
         setIngressExpanded(true)
         const rpc = rpcDraft.trim() || getStoredRpcUrl().trim()
-        if (rpc) void fetchBySignature(value, rpc)
-        return
+        const sig = results[pendingSig]!.ingress
+        syncExplorerUrl(
+          results
+            .map((r) => urlSegmentForSlot(r) ?? (r.needsSigRpc ? r.ingress : null))
+            .filter((s): s is string => Boolean(s)),
+        )
+        if (rpc) void fetchSignatureSlot(pendingSig, sig, rpc)
       }
-
-      abortRef.current?.abort()
-      loadWire(value)
     },
-    [
-      applyWireFromSignature,
-      clearResult,
-      fetchBySignature,
-      loadWire,
-      rpcDraft,
-      syncExplorerUrl,
-    ],
+    [fetchSignatureSlot, loadSlots, rpcDraft, syncExplorerUrl],
   )
 
   const scheduleRun = useCallback(
-    (raw: string, immediate = false) => {
+    (nextSlots: string[], immediate = false) => {
       if (decodeTimer.current) {
         clearTimeout(decodeTimer.current)
         decodeTimer.current = null
       }
-      if (!raw.trim()) {
+      const any = nextSlots.some((s) => s.trim())
+      if (!any) {
         clearResult()
-        syncExplorerUrl(null)
+        syncExplorerUrl([])
         return
       }
       if (immediate) {
-        run(raw)
+        run(nextSlots)
         return
       }
       decodeTimer.current = setTimeout(() => {
         decodeTimer.current = null
-        run(raw)
+        run(nextSlots)
       }, AUTO_DECODE_MS)
     },
     [clearResult, run, syncExplorerUrl],
   )
 
-  const routeIngress = explorerIngressFromParam(ingressParam)
+  const routeIngresses = useMemo(
+    () => explorerIngressListFromPathname(location.pathname),
+    [location.pathname],
+  )
   const searchKey = searchParams.toString()
 
   useEffect(() => {
-    // Legacy `?hash=` / `?tx=` → load once; syncExplorerUrl rewrites to `/explorer/:ingress`.
     const fromQuery = explorerIngressFromSearchParams(searchParams)
     if (fromQuery) {
-      if (bootstrappedUrlRef.current !== fromQuery) {
-        bootstrappedUrlRef.current = fromQuery
-        setInput(fromQuery)
+      const key = fromQuery
+      if (bootstrappedUrlRef.current !== key) {
+        bootstrappedUrlRef.current = key
+        setSlots([fromQuery])
         setStoredWire(fromQuery)
-        run(fromQuery)
+        run([fromQuery])
       } else {
         navigate(explorerPath(fromQuery), { replace: true })
       }
       return
     }
 
-    if (routeIngress) {
-      if (bootstrappedUrlRef.current === routeIngress) return
-      bootstrappedUrlRef.current = routeIngress
-      setInput(routeIngress)
-      setStoredWire(routeIngress)
-      // Signature → fetch/decode; otherwise treat as wire and decode offline.
-      run(routeIngress)
+    if (routeIngresses.length > 0) {
+      const key = routeIngresses.join('\0')
+      if (bootstrappedUrlRef.current === key) return
+      bootstrappedUrlRef.current = key
+      setSlots(routeIngresses)
+      setStoredWire(routeIngresses[0]!)
+      run(routeIngresses)
       return
     }
 
-    // No deep-link: restore localStorage only on the first bootstrap.
     if (bootstrappedUrlRef.current !== null) return
     bootstrappedUrlRef.current = ''
     const stored = getStoredWire()
-    if (stored) run(stored)
-    // Bootstrap from /explorer/:ingress (hash or wire) / legacy query / localStorage.
+    if (stored) run([stored])
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeIngress, searchKey])
+  }, [routeIngresses.join('\0'), searchKey])
 
   useEffect(() => {
     return () => {
@@ -384,7 +396,7 @@ export function ExplorerWorkspace() {
   }, [])
 
   useEffect(() => {
-    if (!result || !ingressExpanded) return
+    if (!session || !ingressExpanded) return
     function onPointerDown(e: PointerEvent) {
       const root = ingressRef.current
       if (!root) return
@@ -395,23 +407,27 @@ export function ExplorerWorkspace() {
     }
     document.addEventListener('pointerdown', onPointerDown)
     return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [result, ingressExpanded])
+  }, [session, ingressExpanded])
 
   const resolveAlts = useCallback(async () => {
-    const value = input.trim()
     const rpc = rpcDraft.trim()
-    if (!value || !rpc) return
-    await resolveAltsForWire(value, rpc)
-  }, [input, resolveAltsForWire, rpcDraft])
+    if (!rpc || slotResults.length === 0) return
+    await resolveAltsForSession(slotResults, rpc)
+  }, [resolveAltsForSession, rpcDraft, slotResults])
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (looksLikeSignature(input) && !hasCachedWireForSignature(input.trim())) {
-      syncExplorerUrl(input.trim())
-      void fetchBySignature()
+    const pending = slots.findIndex(
+      (s) => looksLikeSignature(s.trim()) && !hasCachedWireForSignature(s.trim()),
+    )
+    if (pending >= 0) {
+      syncExplorerUrl(
+        slots.map((s) => s.trim()).filter(Boolean),
+      )
+      void fetchSignatureSlot(pending, slots[pending]!.trim())
       return
     }
-    scheduleRun(input, true)
+    scheduleRun(slots, true)
   }
 
   function onClear() {
@@ -421,29 +437,55 @@ export function ExplorerWorkspace() {
       decodeTimer.current = null
     }
     clearStoredWire()
-    setInput('')
+    setSlots([''])
     clearResult()
     setResolving(false)
     setFetchingSig(false)
-    syncExplorerUrl(null)
+    syncExplorerUrl([])
   }
 
-  function onInputChange(value: string) {
-    setInput(value)
-    setStoredWire(value)
-    scheduleRun(value)
+  function onSlotChange(index: number, value: string) {
+    setSlots((prev) => {
+      const next = [...prev]
+      next[index] = value
+      if (index === 0) setStoredWire(value)
+      scheduleRun(next)
+      return next
+    })
+  }
+
+  function onAddContinuation() {
+    setSlots((prev) => {
+      if (prev.length > 0 && !prev[prev.length - 1]!.trim()) return prev
+      const next = [...prev, '']
+      setIngressExpanded(true)
+      return next
+    })
+  }
+
+  function onRemoveContinuation() {
+    setSlots((prev) => {
+      if (prev.length <= 1) return prev
+      const next = prev.slice(0, -1)
+      scheduleRun(next, true)
+      return next.length ? next : ['']
+    })
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault()
-      scheduleRun(input, true)
+      scheduleRun(slots, true)
     }
   }
 
   function onExportAnnotation() {
     try {
-      const pkg = buildAnnotationPackage(input)
+      const wire =
+        slotResults.find((r) => r.wire?.trim())?.wire ??
+        slots.find((s) => s.trim()) ??
+        ''
+      const pkg = buildAnnotationPackage(wire)
       const blob = new Blob([annotationPackageToJson(pkg)], {
         type: 'application/json',
       })
@@ -464,43 +506,50 @@ export function ExplorerWorkspace() {
       const pkg = parseAnnotationJson(text)
       const wire = annotationWireText(pkg)
       mergeStoredAliases(wire, pkg.aliases)
-      setInput(wire)
+      setSlots([wire])
       setStoredWire(wire)
       setAliasEpoch((n) => n + 1)
       setError(null)
       setRpcError(null)
-      run(wire)
+      run([wire])
     } catch (e) {
       setError(e instanceof Error ? e.message : t.annotationImportError)
     }
   }
 
-  const showAltRpc = Boolean(result?.needsAltRpc)
-  const wireTrimmed = input.trim()
-  const showSigRpc =
-    looksLikeSignature(wireTrimmed) &&
-    !hasCachedWireForSignature(wireTrimmed) &&
-    !result
-  const hasInput = Boolean(wireTrimmed)
-  const canCollapseIngress = Boolean(result)
+  const showAltRpc = Boolean(session?.needsAltRpc)
+  const filledSlots = slots.filter((s) => s.trim())
+  const primaryWire =
+    slotResults.find((r) => r.wire?.trim())?.wire?.trim() ??
+    slots[0]?.trim() ??
+    ''
+  const showSigRpc = slotResults.some((r) => r.needsSigRpc) && !session?.decodedCount
+  const hasInput = filledSlots.length > 0
+  const canCollapseIngress = Boolean(session?.decodedCount)
   const ingressCollapsed = canCollapseIngress && !ingressExpanded
-  const wirePreviewHead = wireTrimmed.slice(0, 14)
-  const wirePreviewTail =
-    wireTrimmed.length > 28 ? wireTrimmed.slice(-14) : ''
-  const displaySignature = result?.signature ?? null
+  const displaySignature =
+    session?.txs.length === 1
+      ? session.txs[0]?.explored?.signature ?? null
+      : null
   const solscanCluster = /devnet/i.test(rpcDraft)
     ? 'devnet'
     : /testnet/i.test(rpcDraft)
       ? 'testnet'
       : undefined
   const wireBytes = useMemo(() => {
-    if (!result || !wireTrimmed || looksLikeSignature(wireTrimmed)) return null
+    if (!session?.decodedCount || !primaryWire || looksLikeSignature(primaryWire))
+      return null
     try {
-      return decodeWireInput(wireTrimmed).bytes
+      return decodeWireInput(primaryWire).bytes
     } catch {
       return null
     }
-  }, [result, wireTrimmed])
+  }, [session?.decodedCount, primaryWire])
+
+  const docsBundlesHref = lang === 'zh' ? '/zh/docs/bundles' : '/docs/bundles'
+  const lastSlotIndex = slots.length - 1
+  const canRemoveContinuation = slots.length > 1
+  const aliasWireKey = session?.aliasBagKey || primaryWire
 
   return (
     <div className="workspace">
@@ -516,7 +565,9 @@ export function ExplorerWorkspace() {
             <label className="field-label" htmlFor={inputId}>
               {t.inputLabel}
             </label>
-            {wireBytes && <CopyBytesButtons bytes={wireBytes} />}
+            {wireBytes && slots.length === 1 && (
+              <CopyBytesButtons bytes={wireBytes} />
+            )}
           </div>
           <div className="ingress-head-actions">
             <input
@@ -558,7 +609,7 @@ export function ExplorerWorkspace() {
               >
                 {t.annotationImport}
               </button>
-              {result && (
+              {session && session.decodedCount > 0 && (
                 <button
                   type="button"
                   className="ghost tiny"
@@ -584,7 +635,7 @@ export function ExplorerWorkspace() {
                 type="button"
                 className="ghost tiny"
                 title={t.clearTitle}
-                disabled={!hasInput && !result && !error}
+                disabled={!hasInput && !session && !error}
                 onClick={onClear}
               >
                 {t.clear}
@@ -605,12 +656,20 @@ export function ExplorerWorkspace() {
             title={t.expandIngress}
             onClick={() => setIngressExpanded(true)}
           >
-            {wireTrimmed ? (
+            {filledSlots.length > 1 ? (
+              <code className="ingress-preview-wire">
+                {t.continuationSession(filledSlots.length)}
+              </code>
+            ) : primaryWire ? (
               <code className="ingress-preview-wire" aria-label={t.inputLabel}>
-                <span className="ingress-preview-head">{wirePreviewHead}</span>
+                <span className="ingress-preview-head">
+                  {primaryWire.slice(0, 14)}
+                </span>
                 <span className="ingress-preview-mid" aria-hidden="true" />
-                {wirePreviewTail ? (
-                  <span className="ingress-preview-tail">{wirePreviewTail}</span>
+                {primaryWire.length > 28 ? (
+                  <span className="ingress-preview-tail">
+                    {primaryWire.slice(-14)}
+                  </span>
                 ) : null}
               </code>
             ) : (
@@ -619,16 +678,57 @@ export function ExplorerWorkspace() {
           </button>
         ) : (
           <>
-            <textarea
-              id={inputId}
-              className="ingress-input"
-              rows={5}
-              spellCheck={false}
-              placeholder={t.inputPlaceholder}
-              value={input}
-              onChange={(e) => onInputChange(e.target.value)}
-              onKeyDown={onKeyDown}
-            />
+            {slots.map((slot, index) => {
+              const isLast = index === lastSlotIndex
+              return (
+                <div key={index} className="ingress-slot">
+                  {slots.length > 1 && (
+                    <div className="ingress-slot-label">
+                      {t.continuationTxLabel(index + 1)}
+                    </div>
+                  )}
+                  <textarea
+                    id={index === 0 ? inputId : undefined}
+                    className="ingress-input"
+                    rows={slots.length > 1 ? 3 : 5}
+                    spellCheck={false}
+                    placeholder={t.inputPlaceholder}
+                    value={slot}
+                    onChange={(e) => onSlotChange(index, e.target.value)}
+                    onKeyDown={onKeyDown}
+                  />
+                  {isLast && (
+                    <div className="ingress-slot-footer">
+                      <button
+                        type="button"
+                        className="ghost tiny"
+                        onClick={onAddContinuation}
+                      >
+                        {t.addContinuation}
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost tiny ingress-help-btn"
+                        aria-label={t.continuationHelpTitle}
+                        title={t.continuationHelpTitle}
+                        onClick={() => setContinuationHelpOpen(true)}
+                      >
+                        ?
+                      </button>
+                      {canRemoveContinuation && (
+                        <button
+                          type="button"
+                          className="ghost tiny"
+                          onClick={onRemoveContinuation}
+                        >
+                          {t.removeContinuation}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
             <div className="ingress-actions">
               <button
                 type="submit"
@@ -653,6 +753,13 @@ export function ExplorerWorkspace() {
           </>
         )}
       </form>
+
+      {continuationHelpOpen && (
+        <ContinuationHelpModal
+          docsHref={docsBundlesHref}
+          onClose={() => setContinuationHelpOpen(false)}
+        />
+      )}
 
       {rpcSettingsOpen && (
         <RpcSettingsModal
@@ -697,7 +804,11 @@ export function ExplorerWorkspace() {
               type="button"
               className="primary"
               disabled={fetchingSig || !rpcDraft.trim()}
-              onClick={() => void fetchBySignature()}
+              onClick={() => {
+                const idx = slotResults.findIndex((r) => r.needsSigRpc)
+                if (idx < 0) return
+                void fetchSignatureSlot(idx, slotResults[idx]!.ingress)
+              }}
             >
               {fetchingSig ? t.sigRpcLoading : t.sigRpcFetch}
             </button>
@@ -710,6 +821,12 @@ export function ExplorerWorkspace() {
         </section>
       )}
 
+      {urlTooLong && (
+        <div className="banner error" role="status">
+          <p>{t.urlTooLongWarn}</p>
+        </div>
+      )}
+
       {error && (
         <div className="banner error" role="alert">
           <p>{error}</p>
@@ -717,11 +834,31 @@ export function ExplorerWorkspace() {
         </div>
       )}
 
-      {!result && !error && !showSigRpc && <EmptyState />}
+      {!session?.decodedCount && !error && !showSigRpc && <EmptyState />}
 
-      {result && (
+      {session && session.decodedCount > 0 && (
         <div className="result-grid">
-          <PacketPanel result={result} />
+          {session.txs.length > 1 && (
+            <div className="session-banner" role="status">
+              {t.continuationSession(
+                session.txs.filter((tx) => tx.explored).length,
+              )}
+            </div>
+          )}
+
+          {session.txs.map((tx, i) =>
+            tx.explored ? (
+              <PacketPanel
+                key={`pkt-${i}`}
+                result={tx.explored}
+                heading={
+                  session.txs.length > 1
+                    ? t.continuationTxLabel(i + 1)
+                    : undefined
+                }
+              />
+            ) : null,
+          )}
 
           {showAltRpc && (
             <section className="panel alt-rpc-panel" aria-live="polite">
@@ -758,25 +895,29 @@ export function ExplorerWorkspace() {
             </section>
           )}
 
-          {result.altResolved && result.instructions.length > 0 && (
+          {session.altResolved && session.instructions.length > 0 && (
             <InstructionList
-              instructions={result.instructions}
-              wireKey={input.trim()}
+              instructions={session.instructions}
+              wireKey={aliasWireKey}
               aliasEpoch={aliasEpoch}
+              txCount={session.txs.filter((tx) => tx.explored?.altResolved).length}
             />
           )}
 
           {showAltRpc && (
             <p className="decoder-note">{t.altRpcPendingNote}</p>
           )}
-          {!showAltRpc && (
-            <p className="decoder-note">{result.decoderNote}</p>
+          {!showAltRpc && session.txs[0]?.explored && (
+            <p className="decoder-note">
+              {session.txs[0].explored.decoderNote}
+            </p>
           )}
         </div>
       )}
     </div>
   )
 }
+
 
 function EmptyState() {
   const { t } = useApp()
@@ -905,7 +1046,57 @@ function MetaRow({
   )
 }
 
-function PacketPanel({ result }: { result: ExploredTransaction }) {
+function ContinuationHelpModal({
+  docsHref,
+  onClose,
+}: {
+  docsHref: string
+  onClose: () => void
+}) {
+  const { t } = useApp()
+  useEffect(() => {
+    function onKey(e: globalThis.KeyboardEvent) {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="modal continuation-help-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="continuation-help-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-head">
+          <h2 id="continuation-help-title">{t.continuationHelpTitle}</h2>
+          <button type="button" className="ghost tiny" onClick={onClose}>
+            {t.continuationHelpClose}
+          </button>
+        </div>
+        <div className="modal-body">
+          <p>{t.continuationHelpBody1}</p>
+          <p>{t.continuationHelpBody2}</p>
+          <p>{t.continuationHelpBody3}</p>
+          <p>
+            <Link to={docsHref}>{t.continuationHelpDocs}</Link>
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function PacketPanel({
+  result,
+  heading,
+}: {
+  result: ExploredTransaction
+  heading?: string
+}) {
   const { t } = useApp()
   const { packet } = result
   const versionLabel =
@@ -914,7 +1105,7 @@ function PacketPanel({ result }: { result: ExploredTransaction }) {
 
   return (
     <section className="panel packet-panel">
-      <h2>{t.packet}</h2>
+      <h2>{heading ? `${heading} · ${t.packet}` : t.packet}</h2>
       <dl className="meta-grid">
         <MetaRow label={t.version}>
           <span className={`ver-pill ver-${versionLabel}`}>{versionLabel}</span>
@@ -1052,10 +1243,12 @@ function InstructionList({
   instructions,
   wireKey,
   aliasEpoch,
+  txCount = 1,
 }: {
-  instructions: ExploredInstruction[]
+  instructions: Array<ExploredInstruction | SessionInstruction>
   wireKey: string
   aliasEpoch: number
+  txCount?: number
 }) {
   const { t } = useApp()
   const resultKey = useMemo(
@@ -1341,12 +1534,30 @@ function InstructionList({
           </div>
         </div>
         <ol className="timeline">
-        {instructions.map((ix) => {
+        {instructions.map((ix, listIndex) => {
           const open = expanded.has(ix.index)
           const frameAddr = ix.isIfx ? ix.accounts[0]?.address : undefined
+          const txIndex =
+            'txIndex' in ix && typeof ix.txIndex === 'number'
+              ? ix.txIndex
+              : 0
+          const prevTxIndex =
+            listIndex > 0 &&
+            'txIndex' in instructions[listIndex - 1]! &&
+            typeof (instructions[listIndex - 1] as SessionInstruction)
+              .txIndex === 'number'
+              ? (instructions[listIndex - 1] as SessionInstruction).txIndex
+              : 0
+          const showTxSep =
+            txCount > 1 && (listIndex === 0 || txIndex !== prevTxIndex)
           return (
+            <Fragment key={ix.index}>
+              {showTxSep && (
+                <li className="timeline-tx-sep" aria-hidden="true">
+                  {t.continuationTxLabel(txIndex + 1)}
+                </li>
+              )}
             <li
-              key={ix.index}
               id={`ix-row-${ix.index}`}
               className={['timeline-row', open ? 'is-open' : ''].join(' ')}
             >
@@ -1406,6 +1617,7 @@ function InstructionList({
                 />
               )}
             </li>
+            </Fragment>
           )
         })}
         </ol>

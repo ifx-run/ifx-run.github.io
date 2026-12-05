@@ -179,23 +179,33 @@ function extractPacketMeta(
 }
 
 /**
- * Track Frame binding indexes across a transaction:
+ * Track Frame binding indexes across a transaction or continuation session:
  * create/reset → next = 0; each let appends from current next.
- * Let before any create/reset in this tx → assume $0 + warn.
+ * Let before any create/reset → assume $0 + warn (unless cursor already started).
  */
-type FrameBindingCursor = {
+export type FrameBindingCursor = {
   nextIndex: number
   sawFrameStart: boolean
 }
 
-function applyFrameBindingCursor(
+export function createFrameBindingCursor(): FrameBindingCursor {
+  return { nextIndex: 0, sawFrameStart: false }
+}
+
+export function applyFrameBindingCursor(
   l1: IfxL1View,
   cursor: FrameBindingCursor,
 ): IfxL1View {
   if (l1.args.kind === 'create_frame' || l1.args.kind === 'reset_frame') {
     cursor.nextIndex = 0
     cursor.sawFrameStart = true
-    return l1
+    return {
+      ...l1,
+      bindingBase: undefined,
+      missingFrameReset: undefined,
+      lines: formatL1Lines(l1.args),
+      summary: formatL1Summary(l1.args),
+    }
   }
   const appendCount =
     l1.args.kind === 'let'
@@ -217,6 +227,34 @@ function applyFrameBindingCursor(
     lines: formatL1Lines(l1.args, opts),
     summary: formatL1Summary(l1.args, opts),
   }
+}
+
+/**
+ * Re-assign `$N` / missingFrameReset across an ordered instruction list
+ * (one tx or a flattened continuation session).
+ */
+export function rebindFrameBindings(
+  instructions: readonly ExploredInstruction[],
+  start?: FrameBindingCursor,
+): ExploredInstruction[] {
+  const cursor = start ?? createFrameBindingCursor()
+  return instructions.map((ix) => {
+    if (!ix.l1) return { ...ix }
+    const raw: IfxL1View = {
+      ...ix.l1,
+      bindingBase: undefined,
+      missingFrameReset: undefined,
+      lines: formatL1Lines(ix.l1.args),
+      summary: formatL1Summary(ix.l1.args),
+    }
+    const l1 = applyFrameBindingCursor(raw, cursor)
+    const short = ix.ifxShort
+    return {
+      ...ix,
+      l1,
+      summary: short ? `${short} · ${l1.summary}` : ix.summary,
+    }
+  })
 }
 
 function mapInstructions(
