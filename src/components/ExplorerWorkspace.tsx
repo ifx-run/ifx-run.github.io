@@ -36,8 +36,11 @@ import {
   dedupeSlotResults,
   exploreSlot,
   resolveSlotAlts,
+  slotUrlOriginForIngress,
   urlSegmentForSlot,
+  wireAsBase58,
   type SlotExploreResult,
+  type SlotUrlOrigin,
 } from '../lib/solana/explore-slot'
 import {
   type ExploredInstruction,
@@ -151,6 +154,21 @@ export function ExplorerWorkspace() {
     const stored = getStoredWire()
     return stored ? [stored] : ['']
   })
+  /** Per-slot: only 'signature' may appear as hash in the shareable URL. */
+  // Written only via commitSlotOrigins (eager) so decode/URL never see a stale ref.
+  const slotOriginsRef = useRef<SlotUrlOrigin[]>(['wire'])
+  const [, setSlotOrigins] = useState<SlotUrlOrigin[]>(() => {
+    const fromLoc = explorerIngressListFromLocation()
+    const initial: SlotUrlOrigin[] =
+      fromLoc.length > 0
+        ? fromLoc.map(slotUrlOriginForIngress)
+        : (() => {
+            const stored = getStoredWire()
+            return stored ? [slotUrlOriginForIngress(stored)] : ['wire']
+          })()
+    slotOriginsRef.current = initial
+    return initial
+  })
   const [rpcDraft, setRpcDraft] = useState(() => getStoredRpcUrl())
   const [session, setSession] = useState<ContinuationSession | null>(null)
   const [slotResults, setSlotResults] = useState<SlotExploreResult[]>([])
@@ -197,6 +215,11 @@ export function ExplorerWorkspace() {
     setIngressExpanded(true)
   }, [])
 
+  const commitSlotOrigins = useCallback((next: SlotUrlOrigin[]) => {
+    slotOriginsRef.current = next
+    setSlotOrigins(next)
+  }, [])
+
   const applySlotDecode = useCallback(
     (results: SlotExploreResult[], opts?: { collapse?: boolean }) => {
       const deduped = dedupeSlotResults(results, t.duplicateTxWarn)
@@ -237,14 +260,15 @@ export function ExplorerWorkspace() {
       if (primary?.wire) setStoredWire(primary.wire)
       // Keep every non-empty slot in the shareable URL — including pending
       // signatures and decode errors — so a partial decode cannot shrink the
-      // session down to “Tx 2 only”.
+      // session down to “Tx 2 only”. Hash only when the slot was entered as a
+      // chain signature; offline wire always serializes as base58.
+      const origins = slotOriginsRef.current
       const urlSegs = deduped
-        .map((r) => {
-          if (!r.ingress.trim()) return null
-          return (
-            urlSegmentForSlot(r) ??
-            (r.needsSigRpc || r.error ? r.ingress.trim() : null)
-          )
+        .map((r, i) => {
+          if (!r.ingress.trim() && !r.wire?.trim()) return null
+          return urlSegmentForSlot(r, {
+            fromChainSignature: origins[i] === 'signature',
+          })
         })
         .filter((s): s is string => Boolean(s))
       syncExplorerUrl(urlSegs)
@@ -406,11 +430,13 @@ export function ExplorerWorkspace() {
       if (needsSigFetch) {
         setIngressExpanded(true)
         const rpc = rpcDraft.trim() || getStoredRpcUrl().trim()
+        const origins = slotOriginsRef.current
         syncExplorerUrl(
           results
-            .map(
-              (r) =>
-                urlSegmentForSlot(r) ?? (r.needsSigRpc ? r.ingress : null),
+            .map((r, i) =>
+              urlSegmentForSlot(r, {
+                fromChainSignature: origins[i] === 'signature',
+              }),
             )
             .filter((s): s is string => Boolean(s)),
         )
@@ -461,6 +487,7 @@ export function ExplorerWorkspace() {
       if (bootstrappedUrlRef.current !== key) {
         bootstrappedUrlRef.current = key
         setSlots([fromQuery])
+        commitSlotOrigins([slotUrlOriginForIngress(fromQuery)])
         setStoredWire(fromQuery)
         run([fromQuery])
       } else {
@@ -474,6 +501,7 @@ export function ExplorerWorkspace() {
       if (bootstrappedUrlRef.current === key) return
       bootstrappedUrlRef.current = key
       setSlots(routeIngresses)
+      commitSlotOrigins(routeIngresses.map(slotUrlOriginForIngress))
       setStoredWire(routeIngresses[0]!)
       run(routeIngresses)
       return
@@ -482,7 +510,10 @@ export function ExplorerWorkspace() {
     if (bootstrappedUrlRef.current !== null) return
     bootstrappedUrlRef.current = ''
     const stored = getStoredWire()
-    if (stored) run([stored])
+    if (stored) {
+      commitSlotOrigins([slotUrlOriginForIngress(stored)])
+      run([stored])
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeIngresses.join('\0'), searchKey])
 
@@ -520,7 +551,26 @@ export function ExplorerWorkspace() {
         looksLikeSignature(s.trim()) && !hasCachedWireForSignature(s.trim()),
     )
     if (needsSigFetch) {
-      syncExplorerUrl(slots.map((s) => s.trim()).filter(Boolean))
+      // Ensure signature-looking slots are marked chain-origin before URL sync.
+      const origins = slots.map((s, i) =>
+        looksLikeSignature(s.trim())
+          ? ('signature' as const)
+          : (slotOriginsRef.current[i] ?? slotUrlOriginForIngress(s)),
+      )
+      commitSlotOrigins(origins)
+      syncExplorerUrl(
+        slots
+          .map((s, i) => {
+            const trimmed = s.trim()
+            if (!trimmed) return null
+            // Pending chain hashes stay as hash; everything else as base58 wire.
+            if (origins[i] === 'signature' && looksLikeSignature(trimmed)) {
+              return trimmed
+            }
+            return wireAsBase58(trimmed) ?? trimmed
+          })
+          .filter((s): s is string => Boolean(s)),
+      )
       const rpc = rpcDraft.trim() || getStoredRpcUrl().trim()
       if (rpc) void fetchPendingSignatureSlots(slots, rpc, { collapse: false })
       else scheduleRun(slots, true, { collapse: false })
@@ -537,6 +587,7 @@ export function ExplorerWorkspace() {
     }
     clearStoredWire()
     setSlots([''])
+    commitSlotOrigins(['wire'])
     clearResult()
     setResolving(false)
     setFetchingSig(false)
@@ -544,6 +595,10 @@ export function ExplorerWorkspace() {
   }
 
   function onSlotChange(index: number, value: string) {
+    const origins = [...slotOriginsRef.current]
+    while (origins.length <= index) origins.push('wire')
+    origins[index] = slotUrlOriginForIngress(value)
+    commitSlotOrigins(origins)
     setSlots((prev) => {
       const next = [...prev]
       next[index] = value
@@ -558,6 +613,7 @@ export function ExplorerWorkspace() {
     setSlots((prev) => {
       if (prev.length > 0 && !prev[prev.length - 1]!.trim()) return prev
       const next = [...prev, '']
+      commitSlotOrigins([...slotOriginsRef.current, 'wire'])
       setIngressExpanded(true)
       return next
     })
@@ -567,6 +623,10 @@ export function ExplorerWorkspace() {
     setSlots((prev) => {
       if (prev.length <= 1) return prev
       const next = prev.slice(0, -1)
+      const origins = slotOriginsRef.current
+      commitSlotOrigins(
+        origins.length <= 1 ? ['wire'] : origins.slice(0, -1),
+      )
       setIngressExpanded(true)
       scheduleRun(next, true, { collapse: false })
       return next.length ? next : ['']
@@ -610,6 +670,10 @@ export function ExplorerWorkspace() {
       const wire = annotationWireText(pkg)
       mergeStoredAliases(wire, pkg.aliases)
       const target = importTargetSlotRef.current
+      const origins = [...slotOriginsRef.current]
+      while (origins.length <= target) origins.push('wire')
+      origins[target] = 'wire'
+      commitSlotOrigins(origins)
       setSlots((prev) => {
         const next = [...prev]
         while (next.length <= target) next.push('')
@@ -631,6 +695,10 @@ export function ExplorerWorkspace() {
       onClear()
       return
     }
+    const origins = [...slotOriginsRef.current]
+    while (origins.length <= slotIndex) origins.push('wire')
+    origins[slotIndex] = 'wire'
+    commitSlotOrigins(origins)
     setSlots((prev) => {
       const next = [...prev]
       next[slotIndex] = ''

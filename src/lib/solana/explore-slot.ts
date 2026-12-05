@@ -1,4 +1,5 @@
 import { wireAliasBagKey } from './alias-storage'
+import { decodeWireInput, formatBytes } from './bytes'
 import {
   exploreFromWire,
   exploreFromWireResolvingAlts,
@@ -11,6 +12,25 @@ import type { MergeTxInput } from './continuation-session'
 export type SlotExploreResult = MergeTxInput & {
   /** Signature still needs RPC fetch. */
   needsSigRpc: boolean
+}
+
+/** How this slot entered the explorer — drives shareable URL shape. */
+export type SlotUrlOrigin = 'signature' | 'wire'
+
+export function slotUrlOriginForIngress(text: string): SlotUrlOrigin {
+  return looksLikeSignature(text.trim()) ? 'signature' : 'wire'
+}
+
+/** Canonical base58 wire for URL segments (encoding-agnostic). */
+export function wireAsBase58(wire: string): string | null {
+  const trimmed = wire.trim()
+  if (!trimmed) return null
+  try {
+    const { bytes } = decodeWireInput(trimmed)
+    return formatBytes(bytes, 'base58')
+  } catch {
+    return trimmed
+  }
 }
 
 /** Stable identity keys for a slot (signature and/or wire fingerprint). */
@@ -130,12 +150,30 @@ export async function resolveSlotAlts(
   return exploreFromWireResolvingAlts(wire, rpcUrl, signal)
 }
 
-/** Prefer signature for URL segments when the explored tx has one. */
-export function urlSegmentForSlot(slot: SlotExploreResult): string | null {
+/**
+ * Shareable path segment for a slot.
+ * Hash/signature is allowed only when the user (or deep link) entered a
+ * chain signature — offline-pasted wire always stays base58, even if the
+ * bytes embed a signature that is not landed on-chain.
+ */
+export function urlSegmentForSlot(
+  slot: SlotExploreResult,
+  opts?: { fromChainSignature?: boolean },
+): string | null {
   const ingress = slot.ingress.trim()
-  if (!ingress) return null
-  if (slot.explored?.signature) return slot.explored.signature
-  if (looksLikeSignature(ingress)) return ingress
-  if (slot.wire) return slot.wire
-  return ingress
+  const fromChain = opts?.fromChainSignature === true
+
+  if (fromChain) {
+    if (slot.explored?.signature) return slot.explored.signature
+    if (looksLikeSignature(ingress)) return ingress
+  }
+
+  const wire =
+    slot.wire?.trim() ||
+    (ingress && !looksLikeSignature(ingress) ? ingress : '')
+  if (wire) return wireAsBase58(wire)
+
+  // Still waiting on RPC for a signature-origin slot.
+  if (fromChain && looksLikeSignature(ingress)) return ingress
+  return ingress || null
 }
