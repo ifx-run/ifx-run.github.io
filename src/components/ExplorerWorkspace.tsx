@@ -210,7 +210,11 @@ export function ExplorerWorkspace() {
   )
 
   const resolveAltsForSession = useCallback(
-    async (results: SlotExploreResult[], rpc: string) => {
+    async (
+      results: SlotExploreResult[],
+      rpc: string,
+      opts?: { collapse?: boolean },
+    ) => {
       const rpcUrl = rpc.trim()
       if (!rpcUrl) return
       abortRef.current?.abort()
@@ -228,7 +232,7 @@ export function ExplorerWorkspace() {
           if (ac.signal.aborted) return
           next[i] = { ...slot, explored, error: null, needsSigRpc: false }
         }
-        if (!ac.signal.aborted) applySlotDecode(next)
+        if (!ac.signal.aborted) applySlotDecode(next, opts)
       } catch (e) {
         if (ac.signal.aborted) return
         if (e instanceof Error) setRpcError(e.message)
@@ -241,7 +245,11 @@ export function ExplorerWorkspace() {
   )
 
   const loadSlots = useCallback(
-    (nextSlots: string[], rpcHint?: string) => {
+    (
+      nextSlots: string[],
+      rpcHint?: string,
+      opts?: { collapse?: boolean },
+    ) => {
       const results = nextSlots.map((s) => exploreSlot(s))
       const anyFilled = results.some((r) => r.ingress.trim())
       if (!anyFilled) {
@@ -249,10 +257,10 @@ export function ExplorerWorkspace() {
         syncExplorerUrl([])
         return results
       }
-      applySlotDecode(results)
+      applySlotDecode(results, opts)
       const rpc = (rpcHint ?? rpcDraft).trim()
       if (rpc && results.some((r) => r.explored?.needsAltRpc)) {
-        void resolveAltsForSession(results, rpc)
+        void resolveAltsForSession(results, rpc, opts)
       }
       return results
     },
@@ -266,7 +274,12 @@ export function ExplorerWorkspace() {
   )
 
   const fetchSignatureSlot = useCallback(
-    async (slotIndex: number, sig: string, rpcOverride?: string) => {
+    async (
+      slotIndex: number,
+      sig: string,
+      rpcOverride?: string,
+      opts?: { collapse?: boolean },
+    ) => {
       const rpc = (rpcOverride ?? rpcDraft).trim()
       if (!looksLikeSignature(sig) || !rpc) return
 
@@ -291,7 +304,7 @@ export function ExplorerWorkspace() {
           const updated = [...prev]
           while (updated.length <= slotIndex) updated.push('')
           updated[slotIndex] = wireBase64
-          loadSlots(updated, rpc)
+          loadSlots(updated, rpc, opts)
           return updated
         })
       } catch (e) {
@@ -306,10 +319,10 @@ export function ExplorerWorkspace() {
   )
 
   const run = useCallback(
-    (nextSlots: string[]) => {
+    (nextSlots: string[], opts?: { collapse?: boolean }) => {
       const normalized =
         nextSlots.length === 0 ? [''] : nextSlots.map((s) => s)
-      const results = loadSlots(normalized)
+      const results = loadSlots(normalized, undefined, opts)
       const pendingSig = results.findIndex((r) => r.needsSigRpc)
       if (pendingSig >= 0) {
         setIngressExpanded(true)
@@ -320,14 +333,18 @@ export function ExplorerWorkspace() {
             .map((r) => urlSegmentForSlot(r) ?? (r.needsSigRpc ? r.ingress : null))
             .filter((s): s is string => Boolean(s)),
         )
-        if (rpc) void fetchSignatureSlot(pendingSig, sig, rpc)
+        if (rpc) void fetchSignatureSlot(pendingSig, sig, rpc, opts)
       }
     },
     [fetchSignatureSlot, loadSlots, rpcDraft, syncExplorerUrl],
   )
 
   const scheduleRun = useCallback(
-    (nextSlots: string[], immediate = false) => {
+    (
+      nextSlots: string[],
+      immediate = false,
+      opts?: { collapse?: boolean },
+    ) => {
       if (decodeTimer.current) {
         clearTimeout(decodeTimer.current)
         decodeTimer.current = null
@@ -339,12 +356,12 @@ export function ExplorerWorkspace() {
         return
       }
       if (immediate) {
-        run(nextSlots)
+        run(nextSlots, opts)
         return
       }
       decodeTimer.current = setTimeout(() => {
         decodeTimer.current = null
-        run(nextSlots)
+        run(nextSlots, opts)
       }, AUTO_DECODE_MS)
     },
     [clearResult, run, syncExplorerUrl],
@@ -449,7 +466,8 @@ export function ExplorerWorkspace() {
       const next = [...prev]
       next[index] = value
       if (index === 0) setStoredWire(value)
-      scheduleRun(next)
+      // Keep the paste area open while editing slots / filling continuations.
+      scheduleRun(next, false, { collapse: false })
       return next
     })
   }
@@ -467,7 +485,8 @@ export function ExplorerWorkspace() {
     setSlots((prev) => {
       if (prev.length <= 1) return prev
       const next = prev.slice(0, -1)
-      scheduleRun(next, true)
+      setIngressExpanded(true)
+      scheduleRun(next, true, { collapse: false })
       return next.length ? next : ['']
     })
   }
