@@ -695,6 +695,11 @@ export function ExplorerWorkspace() {
               )
               return (
                 <div key={index} className="ingress-slot">
+                  {slots.length > 1 ? (
+                    <div className="ingress-slot-title">
+                      {t.continuationTxLabel(index + 1)}
+                    </div>
+                  ) : null}
                   <div className="ingress-head">
                     <div className="ingress-head-start">
                       <label
@@ -702,9 +707,6 @@ export function ExplorerWorkspace() {
                         htmlFor={index === 0 ? inputId : undefined}
                       >
                         {t.inputLabel}
-                        {slots.length > 1
-                          ? ` · ${t.continuationTxLabel(index + 1)}`
-                          : ''}
                       </label>
                       {bytes ? <CopyBytesButtons bytes={bytes} /> : null}
                     </div>
