@@ -91,6 +91,7 @@ import { solscanAccountUrl, solscanTxUrl } from '../lib/solana/solscan'
 import { fetchWireBySignature } from '../lib/solana/fetch-tx'
 import { looksLikeSignature } from '../lib/solana/signature'
 import {
+  getCachedWireForSignature,
   hasCachedWireForSignature,
   rememberSignatureWire,
 } from '../lib/solana/signature-wire-cache'
@@ -307,15 +308,19 @@ export function ExplorerWorkspace() {
     ],
   )
 
-  const fetchSignatureSlot = useCallback(
+  /**
+   * Resolve every signature slot to wire (cache first, then RPC), then decode.
+   * Deep links like `/explorer/sigA/sigB` used to fetch only the first pending
+   * signature — a cached later slot would show as “Tx 2” alone.
+   */
+  const fetchPendingSignatureSlots = useCallback(
     async (
-      slotIndex: number,
-      sig: string,
+      slotTexts: string[],
       rpcOverride?: string,
       opts?: { collapse?: boolean },
     ) => {
       const rpc = (rpcOverride ?? rpcDraft).trim()
-      if (!looksLikeSignature(sig) || !rpc) return
+      if (!rpc) return
 
       abortRef.current?.abort()
       const ac = new AbortController()
@@ -326,21 +331,41 @@ export function ExplorerWorkspace() {
       setError(null)
 
       try {
-        const { signature, wireBase64 } = await fetchWireBySignature(
-          sig,
-          rpc,
-          ac.signal,
-        )
+        const current = slotTexts.map((s) => s)
+        let lastError: string | null = null
+
+        for (let i = 0; i < current.length; i++) {
+          if (ac.signal.aborted) return
+          const ingress = current[i]!.trim()
+          if (!ingress || !looksLikeSignature(ingress)) continue
+
+          const cached = getCachedWireForSignature(ingress)
+          if (cached) {
+            current[i] = cached
+            continue
+          }
+
+          try {
+            const { signature, wireBase64 } = await fetchWireBySignature(
+              ingress,
+              rpc,
+              ac.signal,
+            )
+            if (ac.signal.aborted) return
+            rememberSignatureWire(String(signature), wireBase64)
+            current[i] = wireBase64
+          } catch (e) {
+            lastError =
+              e instanceof Error ? e.message : t.errorGeneric
+          }
+        }
+
         if (ac.signal.aborted) return
-        rememberSignatureWire(String(signature), wireBase64)
-        setStoredWire(wireBase64)
-        setSlots((prev) => {
-          const updated = [...prev]
-          while (updated.length <= slotIndex) updated.push('')
-          updated[slotIndex] = wireBase64
-          loadSlots(updated, rpc, opts)
-          return updated
-        })
+        if (lastError) setSigFetchError(lastError)
+        setSlots(current.length > 0 ? current : [''])
+        const primary = current.find((s) => s.trim())
+        if (primary) setStoredWire(primary)
+        loadSlots(current, rpc, opts)
       } catch (e) {
         if (ac.signal.aborted) return
         if (e instanceof Error) setSigFetchError(e.message)
@@ -357,20 +382,22 @@ export function ExplorerWorkspace() {
       const normalized =
         nextSlots.length === 0 ? [''] : nextSlots.map((s) => s)
       const results = loadSlots(normalized, undefined, opts)
-      const pendingSig = results.findIndex((r) => r.needsSigRpc)
-      if (pendingSig >= 0) {
+      const needsSigFetch = results.some((r) => r.needsSigRpc)
+      if (needsSigFetch) {
         setIngressExpanded(true)
         const rpc = rpcDraft.trim() || getStoredRpcUrl().trim()
-        const sig = results[pendingSig]!.ingress
         syncExplorerUrl(
           results
-            .map((r) => urlSegmentForSlot(r) ?? (r.needsSigRpc ? r.ingress : null))
+            .map(
+              (r) =>
+                urlSegmentForSlot(r) ?? (r.needsSigRpc ? r.ingress : null),
+            )
             .filter((s): s is string => Boolean(s)),
         )
-        if (rpc) void fetchSignatureSlot(pendingSig, sig, rpc, opts)
+        if (rpc) void fetchPendingSignatureSlots(normalized, rpc, opts)
       }
     },
-    [fetchSignatureSlot, loadSlots, rpcDraft, syncExplorerUrl],
+    [fetchPendingSignatureSlots, loadSlots, rpcDraft, syncExplorerUrl],
   )
 
   const scheduleRun = useCallback(
@@ -468,14 +495,15 @@ export function ExplorerWorkspace() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault()
-    const pending = slots.findIndex(
-      (s) => looksLikeSignature(s.trim()) && !hasCachedWireForSignature(s.trim()),
+    const needsSigFetch = slots.some(
+      (s) =>
+        looksLikeSignature(s.trim()) && !hasCachedWireForSignature(s.trim()),
     )
-    if (pending >= 0) {
-      syncExplorerUrl(
-        slots.map((s) => s.trim()).filter(Boolean),
-      )
-      void fetchSignatureSlot(pending, slots[pending]!.trim())
+    if (needsSigFetch) {
+      syncExplorerUrl(slots.map((s) => s.trim()).filter(Boolean))
+      const rpc = rpcDraft.trim() || getStoredRpcUrl().trim()
+      if (rpc) void fetchPendingSignatureSlots(slots, rpc, { collapse: false })
+      else scheduleRun(slots, true, { collapse: false })
       return
     }
     scheduleRun(slots, true)
@@ -908,9 +936,10 @@ export function ExplorerWorkspace() {
               className="primary"
               disabled={fetchingSig || !rpcDraft.trim()}
               onClick={() => {
-                const idx = slotResults.findIndex((r) => r.needsSigRpc)
-                if (idx < 0) return
-                void fetchSignatureSlot(idx, slotResults[idx]!.ingress)
+                if (!slotResults.some((r) => r.needsSigRpc)) return
+                void fetchPendingSignatureSlots(slots, rpcDraft, {
+                  collapse: false,
+                })
               }}
             >
               {fetchingSig ? t.sigRpcLoading : t.sigRpcFetch}
