@@ -1063,21 +1063,25 @@ function ContinuationHelpModal({
   }, [onClose])
 
   return (
-    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+    <div
+      className="refs-modal-backdrop"
+      role="presentation"
+      onClick={onClose}
+    >
       <div
-        className="modal continuation-help-modal"
+        className="refs-modal continuation-help-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="continuation-help-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="modal-head">
-          <h2 id="continuation-help-title">{t.continuationHelpTitle}</h2>
+        <div className="refs-modal-head">
+          <h3 id="continuation-help-title">{t.continuationHelpTitle}</h3>
           <button type="button" className="ghost tiny" onClick={onClose}>
             {t.continuationHelpClose}
           </button>
         </div>
-        <div className="modal-body">
+        <div className="continuation-help-body">
           <p>{t.continuationHelpBody1}</p>
           <p>{t.continuationHelpBody2}</p>
           <p>{t.continuationHelpBody3}</p>
