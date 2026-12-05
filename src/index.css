@@ -668,6 +668,7 @@ textarea {
   background: var(--bg-hover);
   font-size: 0.9rem;
   color: var(--text);
+  grid-column: 1 / -1;
 }
 
 .packet-panel-pending {
@@ -923,6 +924,13 @@ a.tx-signature-solscan:hover {
   min-width: 0;
 }
 
+.packet-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
 @media (min-width: 900px) {
   .result-grid {
     grid-template-columns: 280px 1fr;
@@ -930,8 +938,9 @@ a.tx-signature-solscan:hover {
       'packet main'
       'note note';
   }
-  .packet-panel {
+  .packet-column {
     grid-area: packet;
+    align-self: start;
   }
   .instructions-column {
     grid-area: main;

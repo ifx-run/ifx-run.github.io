@@ -1068,40 +1068,44 @@ export function ExplorerWorkspace() {
             </div>
           )}
 
-          {session.txs.map((tx, i) => {
-            if (tx.explored) {
-              return (
-                <PacketPanel
-                  key={`pkt-${i}`}
-                  result={tx.explored}
-                  heading={
-                    session.txs.length > 1
-                      ? t.continuationTxLabel(i + 1)
-                      : undefined
-                  }
-                />
-              )
-            }
-            if (session.txs.length > 1 && tx.ingress.trim()) {
-              return (
-                <section
-                  key={`pkt-pending-${i}`}
-                  className="panel packet-panel packet-panel-pending"
-                  role="status"
-                >
-                  <h2>{t.continuationTxLabel(i + 1)} · {t.packet}</h2>
-                  <p className="muted">
-                    {tx.error
-                      ? tx.error
-                      : slotResults[i]?.needsSigRpc
-                        ? t.sigRpcWhy
-                        : t.loading}
-                  </p>
-                </section>
-              )
-            }
-            return null
-          })}
+          <div className="packet-column">
+            {session.txs.map((tx, i) => {
+              if (tx.explored) {
+                return (
+                  <PacketPanel
+                    key={`pkt-${i}`}
+                    result={tx.explored}
+                    heading={
+                      session.txs.length > 1
+                        ? t.continuationTxLabel(i + 1)
+                        : undefined
+                    }
+                  />
+                )
+              }
+              if (session.txs.length > 1 && tx.ingress.trim()) {
+                return (
+                  <section
+                    key={`pkt-pending-${i}`}
+                    className="panel packet-panel packet-panel-pending"
+                    role="status"
+                  >
+                    <h2>
+                      {t.continuationTxLabel(i + 1)} · {t.packet}
+                    </h2>
+                    <p className="muted">
+                      {tx.error
+                        ? tx.error
+                        : slotResults[i]?.needsSigRpc
+                          ? t.sigRpcWhy
+                          : t.loading}
+                    </p>
+                  </section>
+                )
+              }
+              return null
+            })}
+          </div>
 
           {showAltRpc && (
             <section className="panel alt-rpc-panel" aria-live="polite">
