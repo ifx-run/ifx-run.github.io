@@ -116,6 +116,19 @@ import {
 const DATA_ENCODINGS: DataEncoding[] = ['hex', 'base58', 'base64']
 const AUTO_DECODE_MS = 280
 
+/**
+ * Prefer decoded wire in the textarea once available.
+ * Do not override a wire the user is editing — only replace signature placeholders.
+ */
+function slotDisplayWire(
+  slotText: string,
+  result: SlotExploreResult | undefined,
+): string {
+  const wire = result?.wire?.trim()
+  if (wire && looksLikeSignature(slotText.trim())) return wire
+  return slotText
+}
+
 export function ExplorerWorkspace() {
   const { t, lang } = useApp()
   const navigate = useNavigate()
@@ -187,6 +200,20 @@ export function ExplorerWorkspace() {
     (results: SlotExploreResult[], opts?: { collapse?: boolean }) => {
       const deduped = dedupeSlotResults(results, t.duplicateTxWarn)
       setSlotResults(deduped)
+      // Prefer wire in the paste boxes once decoded — URL may still use signatures.
+      setSlots((prev) => {
+        let changed = false
+        const next = prev.map((text, i) => {
+          const wire = deduped[i]?.wire?.trim()
+          if (!wire) return text
+          if (looksLikeSignature(text.trim())) {
+            changed = true
+            return wire
+          }
+          return text
+        })
+        return changed ? next : prev
+      })
       const merged = mergeContinuationSession(deduped)
       setSession(
         merged.decodedCount > 0 || deduped.some((r) => r.error)
@@ -505,11 +532,13 @@ export function ExplorerWorkspace() {
     }
   }
 
-  function onExportAnnotation() {
+  const importTargetSlotRef = useRef(0)
+
+  function onExportAnnotationForSlot(slotIndex: number) {
     try {
       const wire =
-        slotResults.find((r) => r.wire?.trim())?.wire ??
-        slots.find((s) => s.trim()) ??
+        slotResults[slotIndex]?.wire?.trim() ||
+        slotDisplayWire(slots[slotIndex] ?? '', slotResults[slotIndex]) ||
         ''
       const pkg = buildAnnotationPackage(wire)
       const blob = new Blob([annotationPackageToJson(pkg)], {
@@ -532,45 +561,52 @@ export function ExplorerWorkspace() {
       const pkg = parseAnnotationJson(text)
       const wire = annotationWireText(pkg)
       mergeStoredAliases(wire, pkg.aliases)
-      setSlots([wire])
-      setStoredWire(wire)
+      const target = importTargetSlotRef.current
+      setSlots((prev) => {
+        const next = [...prev]
+        while (next.length <= target) next.push('')
+        next[target] = wire
+        if (target === 0) setStoredWire(wire)
+        scheduleRun(next, true, { collapse: false })
+        return next
+      })
       setAliasEpoch((n) => n + 1)
       setError(null)
       setRpcError(null)
-      run([wire])
     } catch (e) {
       setError(e instanceof Error ? e.message : t.annotationImportError)
     }
+  }
+
+  function onClearSlot(slotIndex: number) {
+    if (slots.length <= 1) {
+      onClear()
+      return
+    }
+    setSlots((prev) => {
+      const next = [...prev]
+      next[slotIndex] = ''
+      scheduleRun(next, true, { collapse: false })
+      return next
+    })
+    setIngressExpanded(true)
   }
 
   const showAltRpc = Boolean(session?.needsAltRpc)
   const filledSlots = slots.filter((s) => s.trim())
   const primaryWire =
     slotResults.find((r) => r.wire?.trim())?.wire?.trim() ??
-    slots[0]?.trim() ??
+    slotDisplayWire(slots[0] ?? '', slotResults[0]) ??
     ''
   const showSigRpc = slotResults.some((r) => r.needsSigRpc) && !session?.decodedCount
   const hasInput = filledSlots.length > 0
   const canCollapseIngress = Boolean(session?.decodedCount)
   const ingressCollapsed = canCollapseIngress && !ingressExpanded
-  const displaySignature =
-    session?.txs.length === 1
-      ? session.txs[0]?.explored?.signature ?? null
-      : null
   const solscanCluster = /devnet/i.test(rpcDraft)
     ? 'devnet'
     : /testnet/i.test(rpcDraft)
       ? 'testnet'
       : undefined
-  const wireBytes = useMemo(() => {
-    if (!session?.decodedCount || !primaryWire || looksLikeSignature(primaryWire))
-      return null
-    try {
-      return decodeWireInput(primaryWire).bytes
-    } catch {
-      return null
-    }
-  }, [session?.decodedCount, primaryWire])
 
   const docsBundlesHref = lang === 'zh' ? '/zh/docs/bundles' : '/docs/bundles'
   const lastSlotIndex = slots.length - 1
@@ -586,140 +622,173 @@ export function ExplorerWorkspace() {
         )}
         onSubmit={onSubmit}
       >
-        <div className="ingress-head">
-          <div className="ingress-head-start">
-            <label className="field-label" htmlFor={inputId}>
-              {t.inputLabel}
-            </label>
-            {wireBytes && slots.length === 1 && (
-              <CopyBytesButtons bytes={wireBytes} />
-            )}
-          </div>
-          <div className="ingress-head-actions">
-            <input
-              ref={importFileRef}
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void onImportAnnotationFile(file)
-              }}
-            />
-            <div className="ingress-action-group">
-              <button
-                type="button"
-                className="ghost tiny"
-                title={t.rpcSettingsTitle}
-                onClick={() => setRpcSettingsOpen(true)}
-              >
-                {t.rpcSettings}
-              </button>
-              <button
-                type="button"
-                className="ghost tiny"
-                title={t.globalAliasManagerTitle}
-                onClick={() => setGlobalAliasOpen(true)}
-              >
-                {t.globalAliasManager}
-              </button>
-            </div>
-            <span className="ingress-action-sep" aria-hidden="true" />
-            <div className="ingress-action-group">
-              <button
-                type="button"
-                className="ghost tiny"
-                title={t.annotationImportTitle}
-                onClick={() => importFileRef.current?.click()}
-              >
-                {t.annotationImport}
-              </button>
-              {session && session.decodedCount > 0 && (
-                <button
-                  type="button"
-                  className="ghost tiny"
-                  title={t.annotationExportTitle}
-                  onClick={onExportAnnotation}
-                >
-                  {t.annotationExport}
-                </button>
-              )}
-            </div>
-            <span className="ingress-action-sep" aria-hidden="true" />
-            <div className="ingress-action-group">
-              {canCollapseIngress && (
-                <button
-                  type="button"
-                  className="ghost tiny"
-                  onClick={() => setIngressExpanded((v) => !v)}
-                >
-                  {ingressExpanded ? t.collapseIngress : t.expandIngress}
-                </button>
-              )}
-              <button
-                type="button"
-                className="ghost tiny"
-                title={t.clearTitle}
-                disabled={!hasInput && !session && !error}
-                onClick={onClear}
-              >
-                {t.clear}
-              </button>
-            </div>
-          </div>
-        </div>
-        {displaySignature ? (
-          <SignatureRow
-            signature={displaySignature}
-            cluster={solscanCluster}
-          />
-        ) : null}
+        <input
+          ref={importFileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void onImportAnnotationFile(file)
+          }}
+        />
         {ingressCollapsed ? (
           <button
             type="button"
-            className="ingress-preview"
+            className="ingress-preview ingress-preview-stack"
             title={t.expandIngress}
             onClick={() => setIngressExpanded(true)}
           >
-            {filledSlots.length > 1 ? (
-              <code className="ingress-preview-wire">
-                {t.continuationSession(filledSlots.length)}
-              </code>
-            ) : primaryWire ? (
-              <code className="ingress-preview-wire" aria-label={t.inputLabel}>
-                <span className="ingress-preview-head">
-                  {primaryWire.slice(0, 14)}
-                </span>
-                <span className="ingress-preview-mid" aria-hidden="true" />
-                {primaryWire.length > 28 ? (
-                  <span className="ingress-preview-tail">
-                    {primaryWire.slice(-14)}
+            {slots.map((slot, index) => {
+              const wire =
+                slotDisplayWire(slot, slotResults[index]) || slot.trim()
+              if (!wire) return null
+              return (
+                <code
+                  key={index}
+                  className="ingress-preview-wire"
+                  aria-label={t.inputLabel}
+                >
+                  {slots.length > 1 ? (
+                    <span className="ingress-preview-tx">
+                      {t.continuationTxLabel(index + 1)}
+                    </span>
+                  ) : null}
+                  <span className="ingress-preview-head">
+                    {wire.slice(0, 14)}
                   </span>
-                ) : null}
-              </code>
-            ) : (
-              <code>—</code>
-            )}
+                  <span className="ingress-preview-mid" aria-hidden="true" />
+                  {wire.length > 28 ? (
+                    <span className="ingress-preview-tail">
+                      {wire.slice(-14)}
+                    </span>
+                  ) : null}
+                </code>
+              )
+            })}
           </button>
         ) : (
           <>
             {slots.map((slot, index) => {
               const isLast = index === lastSlotIndex
+              const result = slotResults[index]
+              const display = slotDisplayWire(slot, result) || slot
+              const signature =
+                result?.explored?.signature ??
+                (looksLikeSignature(slot.trim()) ? slot.trim() : null)
+              let bytes: Uint8Array | null = null
+              const wireForCopy = result?.wire?.trim() || display.trim()
+              if (
+                wireForCopy &&
+                !looksLikeSignature(wireForCopy)
+              ) {
+                try {
+                  bytes = decodeWireInput(wireForCopy).bytes
+                } catch {
+                  bytes = null
+                }
+              }
+              const canExport = Boolean(
+                result?.explored ||
+                  (wireForCopy && !looksLikeSignature(wireForCopy)),
+              )
               return (
                 <div key={index} className="ingress-slot">
-                  {slots.length > 1 && (
-                    <div className="ingress-slot-label">
-                      {t.continuationTxLabel(index + 1)}
+                  <div className="ingress-head">
+                    <div className="ingress-head-start">
+                      <label
+                        className="field-label"
+                        htmlFor={index === 0 ? inputId : undefined}
+                      >
+                        {t.inputLabel}
+                        {slots.length > 1
+                          ? ` · ${t.continuationTxLabel(index + 1)}`
+                          : ''}
+                      </label>
+                      {bytes ? <CopyBytesButtons bytes={bytes} /> : null}
                     </div>
-                  )}
+                    <div className="ingress-head-actions">
+                      <div className="ingress-action-group">
+                        <button
+                          type="button"
+                          className="ghost tiny"
+                          title={t.rpcSettingsTitle}
+                          onClick={() => setRpcSettingsOpen(true)}
+                        >
+                          {t.rpcSettings}
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost tiny"
+                          title={t.globalAliasManagerTitle}
+                          onClick={() => setGlobalAliasOpen(true)}
+                        >
+                          {t.globalAliasManager}
+                        </button>
+                      </div>
+                      <span className="ingress-action-sep" aria-hidden="true" />
+                      <div className="ingress-action-group">
+                        <button
+                          type="button"
+                          className="ghost tiny"
+                          title={t.annotationImportTitle}
+                          onClick={() => {
+                            importTargetSlotRef.current = index
+                            importFileRef.current?.click()
+                          }}
+                        >
+                          {t.annotationImport}
+                        </button>
+                        {canExport && (
+                          <button
+                            type="button"
+                            className="ghost tiny"
+                            title={t.annotationExportTitle}
+                            onClick={() => onExportAnnotationForSlot(index)}
+                          >
+                            {t.annotationExport}
+                          </button>
+                        )}
+                      </div>
+                      <span className="ingress-action-sep" aria-hidden="true" />
+                      <div className="ingress-action-group">
+                        {canCollapseIngress && (
+                          <button
+                            type="button"
+                            className="ghost tiny"
+                            onClick={() => setIngressExpanded((v) => !v)}
+                          >
+                            {ingressExpanded
+                              ? t.collapseIngress
+                              : t.expandIngress}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="ghost tiny"
+                          title={t.clearTitle}
+                          disabled={!slot.trim() && !result?.explored}
+                          onClick={() => onClearSlot(index)}
+                        >
+                          {t.clear}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  {signature ? (
+                    <SignatureRow
+                      signature={signature}
+                      cluster={solscanCluster}
+                    />
+                  ) : null}
                   <textarea
                     id={index === 0 ? inputId : undefined}
                     className="ingress-input"
                     rows={slots.length > 1 ? 3 : 5}
                     spellCheck={false}
                     placeholder={t.inputPlaceholder}
-                    value={slot}
+                    value={display}
                     onChange={(e) => onSlotChange(index, e.target.value)}
                     onKeyDown={onKeyDown}
                   />

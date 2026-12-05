@@ -596,15 +596,28 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  margin-top: 0.55rem;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
 }
 
 .ingress-slot:first-of-type {
   margin-top: 0;
+  padding-top: 0;
+  border-top: none;
 }
 
-.ingress-slot-label {
-  font-size: 0.75rem;
+.ingress-preview-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.45rem;
+}
+
+.ingress-preview-tx {
+  flex: 0 0 auto;
+  margin-right: 0.45rem;
+  font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
