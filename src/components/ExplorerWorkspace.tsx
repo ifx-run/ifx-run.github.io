@@ -797,6 +797,12 @@ export function ExplorerWorkspace() {
                       <button
                         type="button"
                         className="ghost tiny"
+                        disabled={!slot.trim()}
+                        title={
+                          slot.trim()
+                            ? t.addContinuation
+                            : t.addContinuationDisabled
+                        }
                         onClick={onAddContinuation}
                       >
                         {t.addContinuation}

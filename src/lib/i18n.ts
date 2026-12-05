@@ -118,6 +118,7 @@ export const copy = {
     missingFrameResetWarn:
       'No create_frame / reset_frame before this let in the transaction. Binding indexes are shown from $0 — they may continue from an earlier tx in the same bundle.',
     addContinuation: 'Add continuation',
+    addContinuationDisabled: 'Paste a transaction first',
     removeContinuation: 'Remove continuation',
     continuationHelpTitle: 'What is a continuation?',
     continuationHelpClose: 'Close',
@@ -295,6 +296,7 @@ export const copy = {
     missingFrameResetWarn:
       '本交易在此 let 之前没有 create_frame / reset_frame。绑定下标按 $0 起算展示 — 若与同 bundle 前一笔交易衔接，实际下标可能不是从 0 开始。',
     addContinuation: '追加续写交易',
+    addContinuationDisabled: '请先粘贴一笔交易',
     removeContinuation: '移除续写',
     continuationHelpTitle: '什么是续写交易？',
     continuationHelpClose: '关闭',
