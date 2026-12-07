@@ -6,9 +6,10 @@
  * - Common DEX / DeFi program ids
  * - Popular mints (Jupiter validated-tokens + well-known overrides)
  *
- * Display labels use a kind prefix with middle-dot
- * (Program · … / Token · … / Sysvar · … / Frame · …)
- * so mixed account lists stay scannable. Instruction decoder names are separate.
+ * Display labels:
+ * - Programs: name + \` Program\` suffix, no connector (Token Program, Jupiter v6 Program)
+ * - Others: kind prefix with middle-dot (Token · … / Sysvar · … / Frame · …)
+ * Instruction decoder names are separate.
  *
  * Priority when displaying: tx aliases > user global book > builtin > raw.
  */
@@ -237,16 +238,20 @@ const FRAME_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['FrX9mVQYAfwz7BPnKC9qoU1xpc9qcwLZYhaedxg4qTMR', '2'],
 ]
 
-type BuiltinKind = 'Program' | 'Token' | 'Sysvar' | 'Frame'
-
-function withKindPrefix(kind: BuiltinKind, name: string): string {
+function withKindPrefix(
+  kind: 'Token' | 'Sysvar' | 'Frame',
+  name: string,
+): string {
   return `${kind} · ${name}`
+}
+
+function withProgramSuffix(name: string): string {
+  return `${name} Program`
 }
 
 const BY_ADDRESS: ReadonlyMap<string, string> = new Map([
   ...PROGRAM_ENTRIES.map(
-    ([address, name]) =>
-      [address, withKindPrefix('Program', name)] as const,
+    ([address, name]) => [address, withProgramSuffix(name)] as const,
   ),
   ...MINT_ENTRIES.map(
     ([address, name]) => [address, withKindPrefix('Token', name)] as const,
