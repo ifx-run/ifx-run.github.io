@@ -6,7 +6,8 @@
  * - Common DEX / DeFi program ids
  * - Popular mints (Jupiter validated-tokens + well-known overrides)
  *
- * Display labels use a kind prefix with middle-dot (Program · … / Token · …)
+ * Display labels use a kind prefix with middle-dot
+ * (Program · … / Token · … / Sysvar · … / Frame · …)
  * so mixed account lists stay scannable. Instruction decoder names are separate.
  *
  * Priority when displaying: tx aliases > user global book > builtin > raw.
@@ -211,7 +212,34 @@ const MINT_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['2x8o3hA5S5fBxCSE9hzVTf3RohcMWHqkDNKNEPuzprD5', 'STBOT'],
 ]
 
-function withKindPrefix(kind: 'Program' | 'Token', name: string): string {
+/** Cluster sysvar accounts (not programs / mints). */
+const SYSVAR_ENTRIES: ReadonlyArray<readonly [string, string]> = [
+  ['SysvarC1ock11111111111111111111111111111111', 'Clock'],
+  ['SysvarRent111111111111111111111111111111111', 'Rent'],
+  ['SysvarEpochSchedu1e111111111111111111111111', 'EpochSchedule'],
+  ['Sysvar1nstructions1111111111111111111111111', 'Instructions'],
+  ['SysvarS1otHashes111111111111111111111111111', 'SlotHashes'],
+  ['SysvarS1otHistory11111111111111111111111111', 'SlotHistory'],
+  ['SysvarStakeHistory1111111111111111111111111', 'StakeHistory'],
+  ['SysvarEpochRewards1111111111111111111111111', 'EpochRewards'],
+  ['SysvarLastRestartS1ot1111111111111111111111', 'LastRestartSlot'],
+  ['SysvarRecentB1ockHashes11111111111111111111', 'RecentBlockhashes'],
+  ['SysvarFees111111111111111111111111111111111', 'Fees'],
+]
+
+/**
+ * Mainnet public Frames (ifx.run / frame-authority §6.0), order 0…2.
+ * tapeLen = 1024.
+ */
+const FRAME_ENTRIES: ReadonlyArray<readonly [string, string]> = [
+  ['Fr8dvcgrSYKjpvJd471hQD2QuEjF7656WiEuUSb54obu', '0'],
+  ['FrWkfy4TGzjZPQqgWvZ8vH2xfGj4BP1RxXzZHXTaaoWY', '1'],
+  ['FrX9mVQYAfwz7BPnKC9qoU1xpc9qcwLZYhaedxg4qTMR', '2'],
+]
+
+type BuiltinKind = 'Program' | 'Token' | 'Sysvar' | 'Frame'
+
+function withKindPrefix(kind: BuiltinKind, name: string): string {
   return `${kind} · ${name}`
 }
 
@@ -222,6 +250,13 @@ const BY_ADDRESS: ReadonlyMap<string, string> = new Map([
   ),
   ...MINT_ENTRIES.map(
     ([address, name]) => [address, withKindPrefix('Token', name)] as const,
+  ),
+  ...SYSVAR_ENTRIES.map(
+    ([address, name]) =>
+      [address, withKindPrefix('Sysvar', name)] as const,
+  ),
+  ...FRAME_ENTRIES.map(
+    ([address, name]) => [address, withKindPrefix('Frame', name)] as const,
   ),
 ])
 
