@@ -4,13 +4,15 @@
  * Sources (curated offline into this file):
  * - Native / loader programs (aligned with known-programs.ts)
  * - Common DEX / DeFi program ids
- * - 140+ popular mints (Jupiter validated-tokens + well-known overrides)
+ * - Popular mints (Jupiter validated-tokens + well-known overrides)
+ *
+ * Display labels use a kind prefix with middle-dot (Program · … / Token · …)
+ * so mixed account lists stay scannable. Instruction decoder names are separate.
  *
  * Priority when displaying: tx aliases > user global book > builtin > raw.
  */
 
-const BUILTIN_ENTRIES: ReadonlyArray<readonly [string, string]> = [
-  // --- Native / loaders / Ifx ---
+const PROGRAM_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['11111111111111111111111111111111', 'System'],
   ['ComputeBudget111111111111111111111111111111', 'Compute Budget'],
   ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'Token'],
@@ -29,7 +31,6 @@ const BUILTIN_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj', 'Ifx'],
   ['ifxdR1RBRCsyXy7eRXGMxc2KEYWhoHSYvpP18yJ5vTc', 'Ifx (devnet)'],
   ['ifxLDKXy8Z5Hk4C9rDTnMStFXzRmpGQkGUCHfYWv5zD', 'Ifx (localnet)'],
-  // --- DEX / DeFi programs ---
   ['JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4', 'Jupiter v6'],
   ['JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB', 'Jupiter v4'],
   ['DCA265Vj8a9CEuX1eb1LWRnDT7uK6q1xMipnNyatn23M', 'Jupiter DCA'],
@@ -65,7 +66,9 @@ const BUILTIN_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['T1pyyaTNZsKv2WcRAB8oVnk93mLJw2XzjtVYqCsaHqt', 'Tensor'],
   ['TSWAPaqyCSx2KABk68Shruf4rp7CxcNi8gDKf4AaUAQ', 'Tensor Swap'],
   ['noopb9bkMFvnzVUJbh9wmTv4tcvwUoVtggwQhQbNGvP', 'Noop'],
-  // --- Popular mints ---
+]
+
+const MINT_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['So11111111111111111111111111111111111111112', 'WSOL'],
   ['EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'USDC'],
   ['Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', 'USDT'],
@@ -208,7 +211,19 @@ const BUILTIN_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['2x8o3hA5S5fBxCSE9hzVTf3RohcMWHqkDNKNEPuzprD5', 'STBOT'],
 ]
 
-const BY_ADDRESS: ReadonlyMap<string, string> = new Map(BUILTIN_ENTRIES)
+function withKindPrefix(kind: 'Program' | 'Token', name: string): string {
+  return `${kind} · ${name}`
+}
+
+const BY_ADDRESS: ReadonlyMap<string, string> = new Map([
+  ...PROGRAM_ENTRIES.map(
+    ([address, name]) =>
+      [address, withKindPrefix('Program', name)] as const,
+  ),
+  ...MINT_ENTRIES.map(
+    ([address, name]) => [address, withKindPrefix('Token', name)] as const,
+  ),
+])
 
 /** Snapshot map for merge into display aliases. */
 export function getBuiltinAddressLabelMap(): Record<string, string> {
