@@ -67,6 +67,7 @@ import {
   clearStoredAliases,
   getMergedAliases,
   getStoredAliases,
+  hasUserAddressAlias,
   mergeStoredAliases,
   setStoredAlias,
 } from '../lib/solana/alias-storage'
@@ -1752,6 +1753,7 @@ function InstructionList({
           <FrameStrips
             frames={frames}
             aliases={aliases}
+            wireKey={wireKey}
             cluster={
               instructions.find((ix) => ix.ifxCluster)?.ifxCluster
             }
@@ -1853,6 +1855,7 @@ function InstructionList({
                   }
                   refIndex={refIndex}
                   aliases={aliases}
+                  wireKey={wireKey}
                   labelFor={(n) => labelFor(frameAddr, n)}
                   onValueClick={(bindingIndex) =>
                     focusBinding(ix.index, bindingIndex)
@@ -2564,12 +2567,15 @@ function AddressDisplay({
   address,
   aliases,
   cluster,
+  wireKey,
   onRename,
   onClear,
 }: {
   address: string
   aliases: Record<string, string>
   cluster?: string
+  /** When set, × only shows for user-owned aliases (not builtin-only). */
+  wireKey?: string
   onRename: (address: string) => void
   onClear: (address: string) => void
 }) {
@@ -2577,6 +2583,9 @@ function AddressDisplay({
   const [copied, setCopied] = useState(false)
   const alias = aliases[address]
   const label = alias || address
+  const canClear =
+    Boolean(alias) &&
+    (wireKey ? hasUserAddressAlias(wireKey, address) : true)
 
   async function copy() {
     try {
@@ -2622,7 +2631,7 @@ function AddressDisplay({
       >
         {copied ? t.addressCopied : t.addressCopy}
       </button>
-      {alias ? (
+      {canClear ? (
         <button
           type="button"
           className="addr-action"
@@ -2639,6 +2648,7 @@ function AddressDisplay({
 function FrameStrips({
   frames,
   aliases,
+  wireKey,
   cluster,
   onRename,
   onClearName,
@@ -2648,6 +2658,7 @@ function FrameStrips({
 }: {
   frames: FrameView[]
   aliases: Record<string, string>
+  wireKey: string
   cluster?: string
   onRename: (frame: string, index: number, defIx: number) => void
   onClearName: (frame: string, index: number) => void
@@ -2672,6 +2683,7 @@ function FrameStrips({
             <AddressDisplay
               address={frame.address}
               aliases={aliases}
+              wireKey={wireKey}
               cluster={cluster}
               onRename={onRenameAddress}
               onClear={onClearAddress}
@@ -2869,6 +2881,7 @@ function InstructionBody({
   flashLine,
   refIndex,
   aliases,
+  wireKey,
   labelFor,
   onValueClick,
   onRenameBinding,
@@ -2882,6 +2895,7 @@ function InstructionBody({
   flashLine: number | null
   refIndex: Map<string, BindingLoc[]>
   aliases: Record<string, string>
+  wireKey: string
   labelFor: (index: number) => string
   onValueClick: (bindingIndex: number) => void
   onRenameBinding: (bindingIndex: number) => void
@@ -2976,6 +2990,7 @@ function InstructionBody({
           <AddressDisplay
             address={ix.programId}
             aliases={aliases}
+            wireKey={wireKey}
             cluster={ix.ifxCluster}
             onRename={(address) =>
               onRenameAddress(address, { preferGlobal: true })
@@ -3060,6 +3075,7 @@ function InstructionBody({
                 <AddressDisplay
                   address={a.address}
                   aliases={aliases}
+                  wireKey={wireKey}
                   cluster={ix.ifxCluster}
                   onRename={onRenameAddress}
                   onClear={onClearAddress}

@@ -1,5 +1,9 @@
+import { getBuiltinAddressLabelMap } from './builtin-addresses'
 import { decodeWireInput } from './bytes'
-import { getGlobalAddressAliasMap } from './global-alias-storage'
+import {
+  getGlobalAddressAliasMap,
+  hasGlobalAddressAlias,
+} from './global-alias-storage'
 
 const STORAGE_KEY = 'ifx.run.bindingAliases'
 
@@ -113,11 +117,27 @@ export function getStoredAliases(wireOrKey: string): Record<string, string> {
 }
 
 /**
- * Display map for a wire/session: global address names under local overrides.
+ * Display map for a wire/session:
+ * builtin < user global < local tx overrides.
  * Binding keys (`frame:index`) only exist locally.
  */
 export function getMergedAliases(wireOrKey: string): Record<string, string> {
-  return { ...getGlobalAddressAliasMap(), ...getStoredAliases(wireOrKey) }
+  return {
+    ...getBuiltinAddressLabelMap(),
+    ...getGlobalAddressAliasMap(),
+    ...getStoredAliases(wireOrKey),
+  }
+}
+
+/** True when the address has a user-owned name (global or this tx), not only builtin. */
+export function hasUserAddressAlias(
+  wireOrKey: string,
+  address: string,
+): boolean {
+  const addr = address.trim()
+  if (!addr) return false
+  if (hasGlobalAddressAlias(addr)) return true
+  return Boolean(getStoredAliases(wireOrKey)[addr]?.trim())
 }
 
 export function setStoredAlias(
