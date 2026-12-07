@@ -59,6 +59,17 @@ export function formatExpr(e: DecodedExpr): string {
       const p = e.value
       return p.length > 12 ? `${p.slice(0, 4)}…${p.slice(-4)}` : p
     }
+    case 'frameGeneration':
+    case 'frameIndexCount':
+    case 'frameAuthority':
+    case 'sysvarClockSlot':
+    case 'sysvarClockEpochStartTimestamp':
+    case 'sysvarClockEpoch':
+    case 'sysvarClockLeaderScheduleEpoch':
+    case 'sysvarClockUnixTimestamp':
+      return e.op
+    case 'sysvarRentMinimumBalance':
+      return `sysvarRentMinimumBalance(${formatExpr(e.dataLen)})`
     case 'not':
       return `!${formatExpr(e.args[0])}`
     case 'neg':
@@ -114,6 +125,11 @@ export function formatLetBinding(b: DecodedLetBinding, index: number): string {
     }
     case 'sysvarRentMinimumBalance':
       return head + `sysvarRentMinimumBalance(dataLen=${b.dataLen})`
+    case 'foreignFrameValue':
+      return (
+        head +
+        `foreignFrameValue(#${b.accountIndex}, $${b.valueIndex})`
+      )
     default:
       if (b.accountIndex !== undefined) {
         return head + `${b.kind}(#${b.accountIndex})`
@@ -180,7 +196,7 @@ export function formatL1Lines(
         `frameId ${decoded.frameId}`,
       ]
     case 'close_frame':
-      return ['close frame (return rent to authority)']
+      return ['close frame (return rent to destination account)']
     case 'reset_frame':
       return ['reset frame tape / binding index']
     case 'let':

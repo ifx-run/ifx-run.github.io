@@ -596,6 +596,64 @@ export const GLOSSARY_BY_ID: Record<string, GlossaryEntry> = {
     },
     example: '$0 ← frameIndexCount',
   }),
+  frameAuthority: L({
+    id: 'frameAuthority',
+    display: 'frameAuthority',
+    signature: 'frameAuthority() → Pubkey',
+    summary: {
+      en: 'Authority pubkey stored on the current Frame.',
+      zh: '当前 Frame 上记录的 authority 公钥。',
+    },
+    usage: {
+      en: 'Compare with an account key, or use in Expr without a separate let.',
+      zh: '用来和账户地址对比，也可直接当 Expr 用。',
+    },
+    example: '$0 ← frameAuthority',
+  }),
+  foreignFrameValue: L({
+    id: 'foreignFrameValue',
+    display: 'foreignFrameValue',
+    signature: 'foreignFrameValue(#frame, $index) → (source type)',
+    summary: {
+      en: 'Copy $index from another Frame account (#frame). Must not be this instruction’s own frame.',
+      zh: '从另一个 Frame 账户（#frame）拷贝 $index。不能指向本指令自己的 frame。',
+    },
+    usage: {
+      en: 'Cross-frame reads; type comes from the source tape (not encoded on the wire).',
+      zh: '跨 Frame 读取；类型来自源 tape（不在 wire 上编码）。',
+    },
+    example: '$0 ← foreignFrameValue(#0, $2)',
+  }),
+  foreignFrameGeneration: L({
+    id: 'foreignFrameGeneration',
+    display: 'foreignFrameGeneration',
+    signature: 'foreignFrameGeneration(#frame) → U64',
+    summary: {
+      en: 'generation of another Frame account (#frame).',
+      zh: '另一个 Frame 账户（#frame）的 generation。',
+    },
+    example: '$0 ← foreignFrameGeneration(#0)',
+  }),
+  foreignFrameIndexCount: L({
+    id: 'foreignFrameIndexCount',
+    display: 'foreignFrameIndexCount',
+    signature: 'foreignFrameIndexCount(#frame) → U16',
+    summary: {
+      en: 'index_count of another Frame account (#frame).',
+      zh: '另一个 Frame 账户（#frame）的 index_count。',
+    },
+    example: '$0 ← foreignFrameIndexCount(#0)',
+  }),
+  foreignFrameAuthority: L({
+    id: 'foreignFrameAuthority',
+    display: 'foreignFrameAuthority',
+    signature: 'foreignFrameAuthority(#frame) → Pubkey',
+    summary: {
+      en: 'authority of another Frame account (#frame).',
+      zh: '另一个 Frame 账户（#frame）的 authority。',
+    },
+    example: '$0 ← foreignFrameAuthority(#0)',
+  }),
   sysvarClockSlot: sysvarLet(
     'sysvarClockSlot',
     'U64',

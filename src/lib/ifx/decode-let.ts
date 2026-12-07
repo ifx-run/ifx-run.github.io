@@ -15,7 +15,11 @@ import {
 
 type SimpleLetKind = Exclude<
   LetBindingVariant,
-  'accountDataSlice' | 'eval' | 'constPubkey' | 'sysvarRentMinimumBalance'
+  | 'accountDataSlice'
+  | 'eval'
+  | 'constPubkey'
+  | 'sysvarRentMinimumBalance'
+  | 'foreignFrameValue'
 >
 
 export type DecodedLetBinding =
@@ -29,6 +33,11 @@ export type DecodedLetBinding =
   | { kind: 'eval'; expr: DecodedExpr }
   | { kind: 'constPubkey'; pubkey: string }
   | { kind: 'sysvarRentMinimumBalance'; dataLen: number }
+  | {
+      kind: 'foreignFrameValue'
+      accountIndex: number
+      valueIndex: number
+    }
   | { kind: SimpleLetKind; accountIndex?: number }
 
 export function decodeLetBinding(c: WireCursor): DecodedLetBinding {
@@ -53,6 +62,13 @@ export function decodeLetBinding(c: WireCursor): DecodedLetBinding {
   }
   if (kind === 'sysvarRentMinimumBalance') {
     return { kind, dataLen: c.u32() }
+  }
+  if (kind === 'foreignFrameValue') {
+    return {
+      kind,
+      accountIndex: c.u8(),
+      valueIndex: c.u8(),
+    }
   }
   if (LET_NO_PAYLOAD.has(kind)) {
     return { kind: kind as SimpleLetKind }

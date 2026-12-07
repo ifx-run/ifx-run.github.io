@@ -16,6 +16,9 @@ export function inferLetBindingTy(
       return 'U64'
     case 'eval':
       return inferExprTy(b.expr, env) ?? 'Expr'
+    case 'foreignFrameValue':
+      // Source tape type is not on the wire.
+      return 'Unknown'
     case 'accountLamports':
     case 'accountDataLen':
     case 'accountRentEpoch':
@@ -41,8 +44,10 @@ export function inferLetBindingTy(
     case 'sysvarClockLeaderScheduleEpoch':
     case 'sysvarClockUnixTimestamp':
     case 'frameGeneration':
+    case 'foreignFrameGeneration':
       return 'U64'
     case 'frameIndexCount':
+    case 'foreignFrameIndexCount':
       return 'U16'
     case 'splMintDecimals':
     case 'splToken2022MintDecimals':
@@ -84,6 +89,8 @@ export function inferLetBindingTy(
     case 'stakeLockupCustodian':
     case 'upgradeableProgramDataUpgradeAuthority':
     case 'upgradeableProgramProgramDataAddress':
+    case 'frameAuthority':
+    case 'foreignFrameAuthority':
       return 'Pubkey'
     default:
       return 'Unknown'
@@ -124,7 +131,18 @@ function inferExprTy(
     case 'constF64':
       return 'F64'
     case 'constPubkey':
+    case 'frameAuthority':
       return 'Pubkey'
+    case 'frameGeneration':
+    case 'sysvarClockSlot':
+    case 'sysvarClockEpochStartTimestamp':
+    case 'sysvarClockEpoch':
+    case 'sysvarClockLeaderScheduleEpoch':
+    case 'sysvarClockUnixTimestamp':
+    case 'sysvarRentMinimumBalance':
+      return 'U64'
+    case 'frameIndexCount':
+      return 'U16'
     case 'not':
     case 'isZero':
     case 'nonZero':

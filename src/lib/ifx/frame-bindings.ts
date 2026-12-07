@@ -55,9 +55,11 @@ export function collectFrameViews(
 
   for (const ix of instructions) {
     if (!ix.isIfx || !ix.l1) continue
-    const frame = ix.accounts[0]?.address
-    if (!frame) continue
     const kind = ix.l1.args.kind
+    const frameSlot =
+      kind === 'create_frame' || kind === 'close_frame' ? 1 : 0
+    const frame = ix.accounts[frameSlot]?.address
+    if (!frame) continue
 
     if (kind === 'create_frame' || kind === 'reset_frame') {
       const s = sessionFor(frame)

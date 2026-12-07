@@ -1,6 +1,7 @@
 import { WireCursor } from './cursor'
 import {
   EXPR_BINARY,
+  EXPR_NULLARY,
   EXPR_TERNARY,
   EXPR_UNARY,
   EXPR_VARIANT,
@@ -57,6 +58,18 @@ type TernaryOp = Extract<
   'mulDivFloor' | 'mulDivCeil' | 'clamp' | 'select'
 >
 
+type NullaryOp = Extract<
+  ExprVariant,
+  | 'frameGeneration'
+  | 'frameIndexCount'
+  | 'frameAuthority'
+  | 'sysvarClockSlot'
+  | 'sysvarClockEpochStartTimestamp'
+  | 'sysvarClockEpoch'
+  | 'sysvarClockLeaderScheduleEpoch'
+  | 'sysvarClockUnixTimestamp'
+>
+
 export type DecodedExpr =
   | { op: 'value'; index: number }
   | { op: 'constBool'; value: boolean }
@@ -73,6 +86,8 @@ export type DecodedExpr =
   | { op: 'constF32'; value: number }
   | { op: 'constF64'; value: number }
   | { op: 'constPubkey'; value: string }
+  | { op: NullaryOp }
+  | { op: 'sysvarRentMinimumBalance'; dataLen: DecodedExpr }
   | { op: UnaryOp; args: [DecodedExpr] }
   | { op: BinaryOp; args: [DecodedExpr, DecodedExpr] }
   | { op: TernaryOp; args: [DecodedExpr, DecodedExpr, DecodedExpr] }
@@ -149,10 +164,15 @@ export function decodeExpr(c: WireCursor): DecodedExpr {
       return { op: 'constF64', value: c.f64() }
     case 'constPubkey':
       return { op: 'constPubkey', value: encodePubkeyBase58(c.pubkey32()) }
+    case 'sysvarRentMinimumBalance':
+      return { op: 'sysvarRentMinimumBalance', dataLen: decodeExpr(c) }
     default:
       break
   }
 
+  if (EXPR_NULLARY.has(name)) {
+    return { op: name as NullaryOp }
+  }
   if (EXPR_UNARY.has(name)) {
     return { op: name as UnaryOp, args: [decodeExpr(c)] }
   }

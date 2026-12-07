@@ -1789,7 +1789,9 @@ function InstructionList({
         <ol className="timeline">
         {instructions.map((ix, listIndex) => {
           const open = expanded.has(ix.index)
-          const frameAddr = ix.isIfx ? ix.accounts[0]?.address : undefined
+          const frameAddr = ix.isIfx
+            ? ix.accounts[ifxFrameAccountIndex(ix)]?.address
+            : undefined
           const txIndex =
             'txIndex' in ix && typeof ix.txIndex === 'number'
               ? ix.txIndex
@@ -3025,16 +3027,24 @@ function InstructionBody({
         <h3 className="ix-section-title">{t.accounts}</h3>
         <ul className="acct-list">
           {ix.accounts.map((a, i) => {
-            const idxLabel = ix.isIfx
-              ? i === 0
-                ? t.accountFrame
-                : `#${i - 1}`
-              : `#${i}`
-            const idxTitle = ix.isIfx
-              ? i === 0
-                ? t.accountFrame
-                : t.accountRemainingHint
-              : t.accountIndex
+            const named = ix.isIfx ? ifxAccountLabel(ix, i, t) : null
+            const frameIdx = ix.isIfx ? ifxFrameAccountIndex(ix) : 0
+            const idxLabel = named
+              ? named
+              : ix.isIfx
+                ? i === frameIdx
+                  ? t.accountFrame
+                  : i > frameIdx
+                    ? `#${i - frameIdx - 1}`
+                    : `#${i}`
+                : `#${i}`
+            const idxTitle = named
+              ? named
+              : ix.isIfx
+                ? i === frameIdx
+                  ? t.accountFrame
+                  : t.accountRemainingHint
+                : t.accountIndex
             const flash = flashAccts.find((f) => f.abs === i)
             return (
               <li
@@ -3469,6 +3479,45 @@ function BindingColoredText({
     nodes.push(<span key={key++}>{text.slice(last)}</span>)
   }
   return <>{nodes}</>
+}
+
+/** Frame account slot: create/close put frame at index 1; other Ifx ixs at 0. */
+function ifxFrameAccountIndex(ix: {
+  ifxName?: string
+  l1?: { args: { kind: string } }
+}): number {
+  const kind = ix.l1?.args.kind
+  const name = ix.ifxName
+  if (
+    kind === 'create_frame' ||
+    kind === 'close_frame' ||
+    name === 'ifx_create_frame' ||
+    name === 'ifx_close_frame'
+  ) {
+    return 1
+  }
+  return 0
+}
+
+function ifxAccountLabel(
+  ix: { ifxName?: string; l1?: { args: { kind: string } } },
+  i: number,
+  t: ReturnType<typeof useApp>['t'],
+): string | null {
+  const kind = ix.l1?.args.kind
+  const name = ix.ifxName
+  if (kind === 'close_frame' || name === 'ifx_close_frame') {
+    if (i === 0) return t.accountAuthority
+    if (i === 1) return t.accountFrame
+    if (i === 2) return t.accountDestination
+    return null
+  }
+  if (kind === 'create_frame' || name === 'ifx_create_frame') {
+    if (i === 0) return t.accountPayer
+    if (i === 1) return t.accountFrame
+    return null
+  }
+  return null
 }
 
 function roleAria(

@@ -72,9 +72,31 @@ export const EXPR_VARIANT = [
   'clamp',
   'select',
   'constPubkey',
+  // Ambient Expr reads (ifx v0.2.0+) — nullary except sysvarRentMinimumBalance.
+  'frameGeneration',
+  'frameIndexCount',
+  'frameAuthority',
+  'sysvarClockSlot',
+  'sysvarClockEpochStartTimestamp',
+  'sysvarClockEpoch',
+  'sysvarClockLeaderScheduleEpoch',
+  'sysvarClockUnixTimestamp',
+  'sysvarRentMinimumBalance',
 ] as const
 
 export type ExprVariant = (typeof EXPR_VARIANT)[number]
+
+/** Nullary ambient Expr ops (tag only on the wire). */
+export const EXPR_NULLARY = new Set<ExprVariant>([
+  'frameGeneration',
+  'frameIndexCount',
+  'frameAuthority',
+  'sysvarClockSlot',
+  'sysvarClockEpochStartTimestamp',
+  'sysvarClockEpoch',
+  'sysvarClockLeaderScheduleEpoch',
+  'sysvarClockUnixTimestamp',
+])
 
 export const LET_BINDING_VARIANT = [
   'accountDataSlice',
@@ -145,6 +167,12 @@ export const LET_BINDING_VARIANT = [
   'upgradeableProgramDataTag',
   'upgradeableProgramDataUpgradeAuthority',
   'upgradeableProgramProgramDataAddress',
+  // Ambient / foreign Frame (ifx v0.2.0+)
+  'frameAuthority',
+  'foreignFrameValue',
+  'foreignFrameGeneration',
+  'foreignFrameIndexCount',
+  'foreignFrameAuthority',
 ] as const
 
 export type LetBindingVariant = (typeof LET_BINDING_VARIANT)[number]
@@ -305,6 +333,9 @@ export const LET_ACCOUNT_INDEX_ONLY = new Set<LetBindingVariant>([
   'upgradeableProgramDataTag',
   'upgradeableProgramDataUpgradeAuthority',
   'upgradeableProgramProgramDataAddress',
+  'foreignFrameGeneration',
+  'foreignFrameIndexCount',
+  'foreignFrameAuthority',
 ])
 
 export const LET_NO_PAYLOAD = new Set<LetBindingVariant>([
@@ -315,4 +346,5 @@ export const LET_NO_PAYLOAD = new Set<LetBindingVariant>([
   'sysvarClockUnixTimestamp',
   'frameGeneration',
   'frameIndexCount',
+  'frameAuthority',
 ])
