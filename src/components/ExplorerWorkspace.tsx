@@ -59,9 +59,9 @@ import {
 } from '../lib/solana/rpc'
 import {
   clearStoredWire,
-  getStoredWire,
-  rememberDecodedWire,
-  setStoredWire,
+  getStoredWires,
+  rememberDecodedWires,
+  setStoredWires,
 } from '../lib/solana/wire-storage'
 import {
   clearStoredAliases,
@@ -152,8 +152,8 @@ export function ExplorerWorkspace() {
   const [slots, setSlots] = useState<string[]>(() => {
     const fromLoc = explorerIngressListFromLocation()
     if (fromLoc.length > 0) return fromLoc
-    const stored = getStoredWire()
-    return stored ? [stored] : ['']
+    const stored = getStoredWires()
+    return stored.length > 0 ? stored : ['']
   })
   /** Per-slot: only 'signature' may appear as hash in the shareable URL. */
   // Written only via commitSlotOrigins (eager) so decode/URL never see a stale ref.
@@ -164,8 +164,10 @@ export function ExplorerWorkspace() {
       fromLoc.length > 0
         ? fromLoc.map(slotUrlOriginForIngress)
         : (() => {
-            const stored = getStoredWire()
-            return stored ? [slotUrlOriginForIngress(stored)] : ['wire']
+            const stored = getStoredWires()
+            return stored.length > 0
+              ? stored.map(slotUrlOriginForIngress)
+              : ['wire']
           })()
     slotOriginsRef.current = initial
     return initial
@@ -251,14 +253,21 @@ export function ExplorerWorkspace() {
       if (opts?.collapse !== false && merged.decodedCount > 0) {
         setIngressExpanded(false)
       }
+      const persistSlots: string[] = []
       for (const r of deduped) {
         const wire = r.wire?.trim()
+        const ingress = r.ingress.trim()
+        const text = wire || ingress
+        if (text) persistSlots.push(text)
         if (!wire || !r.explored) continue
-        rememberDecodedWire(wire)
         if (r.explored.signature) rememberSignatureWire(r.explored.signature, wire)
       }
-      const primary = deduped.find((r) => r.wire?.trim() && r.explored)
-      if (primary?.wire) setStoredWire(primary.wire)
+      if (persistSlots.length > 0) {
+        setStoredWires(persistSlots)
+        if (deduped.some((r) => r.wire?.trim() && r.explored)) {
+          rememberDecodedWires(persistSlots)
+        }
+      }
       // Keep every non-empty slot in the shareable URL — including pending
       // signatures and decode errors — so a partial decode cannot shrink the
       // session down to “Tx 2 only”. Hash only when the slot was entered as a
@@ -396,8 +405,8 @@ export function ExplorerWorkspace() {
         if (ac.signal.aborted) return
         if (lastError) setSigFetchError(lastError)
         setSlots(current.length > 0 ? current : [''])
-        const primary = current.find((s) => s.trim())
-        if (primary) setStoredWire(primary)
+        const filled = current.map((s) => s.trim()).filter(Boolean)
+        if (filled.length > 0) setStoredWires(filled)
         const results = loadSlots(current, rpc, opts)
         // A later cached tx must not leave earlier failed/pending signatures stuck
         // with no retry UI once something else has already decoded.
@@ -489,7 +498,7 @@ export function ExplorerWorkspace() {
         bootstrappedUrlRef.current = key
         setSlots([fromQuery])
         commitSlotOrigins([slotUrlOriginForIngress(fromQuery)])
-        setStoredWire(fromQuery)
+        setStoredWires([fromQuery])
         run([fromQuery])
       } else {
         navigate(explorerPath(fromQuery), { replace: true })
@@ -503,17 +512,17 @@ export function ExplorerWorkspace() {
       bootstrappedUrlRef.current = key
       setSlots(routeIngresses)
       commitSlotOrigins(routeIngresses.map(slotUrlOriginForIngress))
-      setStoredWire(routeIngresses[0]!)
+      setStoredWires(routeIngresses)
       run(routeIngresses)
       return
     }
 
     if (bootstrappedUrlRef.current !== null) return
     bootstrappedUrlRef.current = ''
-    const stored = getStoredWire()
-    if (stored) {
-      commitSlotOrigins([slotUrlOriginForIngress(stored)])
-      run([stored])
+    const stored = getStoredWires()
+    if (stored.length > 0) {
+      commitSlotOrigins(stored.map(slotUrlOriginForIngress))
+      run(stored)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeIngresses.join('\0'), searchKey])
@@ -603,7 +612,7 @@ export function ExplorerWorkspace() {
     setSlots((prev) => {
       const next = [...prev]
       next[index] = value
-      if (index === 0) setStoredWire(value)
+      setStoredWires(next)
       // Keep the paste area open while editing slots / filling continuations.
       scheduleRun(next, false, { collapse: false })
       return next
@@ -629,6 +638,7 @@ export function ExplorerWorkspace() {
         origins.length <= 1 ? ['wire'] : origins.slice(0, -1),
       )
       setIngressExpanded(true)
+      setStoredWires(next)
       scheduleRun(next, true, { collapse: false })
       return next.length ? next : ['']
     })
@@ -679,7 +689,7 @@ export function ExplorerWorkspace() {
         const next = [...prev]
         while (next.length <= target) next.push('')
         next[target] = wire
-        if (target === 0) setStoredWire(wire)
+        setStoredWires(next)
         scheduleRun(next, true, { collapse: false })
         return next
       })
@@ -703,6 +713,7 @@ export function ExplorerWorkspace() {
     setSlots((prev) => {
       const next = [...prev]
       next[slotIndex] = ''
+      setStoredWires(next)
       scheduleRun(next, true, { collapse: false })
       return next
     })
