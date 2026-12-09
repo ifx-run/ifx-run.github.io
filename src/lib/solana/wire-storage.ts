@@ -12,7 +12,10 @@ import {
 export const MAX_WIRE_CACHE = 32
 
 const LEGACY_KEY = 'ifx.run.wire'
+/** Legacy single-wire draft (plain wire string). Never store a JSON array here. */
 const DRAFT_KEY = 'ifx.run.wireDraft'
+/** Structured multi-slot draft — always `{"v":1,"wires":string[]}`. */
+const DRAFT_SLOTS_KEY = 'ifx.run.wireDraftSlots'
 const CACHE_KEY = 'ifx.run.wireCache'
 
 export type WireCacheEntry = {
@@ -27,43 +30,50 @@ type WireCacheBag = {
   entries: WireCacheEntry[]
 }
 
+type DraftSlotsPayload = {
+  v: 1
+  wires: string[]
+}
+
 function emptyBag(): WireCacheBag {
   return { activeId: null, entries: [] }
 }
 
 function normalizeWires(wires: readonly string[]): string[] {
-  const next = wires.map((w) => (typeof w === 'string' ? w : '')).map((w) => w)
+  const next = wires.map((w) => (typeof w === 'string' ? w : ''))
   while (next.length > 1 && !next[next.length - 1]!.trim()) {
     next.pop()
   }
-  const filled = next.map((w) => w.trim()).filter(Boolean)
-  return filled
+  return next.map((w) => w.trim()).filter(Boolean)
 }
 
-function parseDraft(raw: string | null): string[] {
-  if (raw == null) return []
-  const trimmed = raw.trim()
-  if (!trimmed) return []
-  if (trimmed.startsWith('[')) {
-    try {
-      const parsed = JSON.parse(trimmed) as unknown
-      if (Array.isArray(parsed)) {
-        return normalizeWires(
-          parsed.filter((x): x is string => typeof x === 'string'),
-        )
-      }
-    } catch {
-      /* fall through — treat as single wire */
+/**
+ * If `text` is a JSON string-array (mistakenly pasted / restored as one slot),
+ * expand it to individual wires. Otherwise null.
+ */
+export function expandMistakenWireListJson(text: string): string[] | null {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return null
+  try {
+    const parsed = JSON.parse(trimmed) as unknown
+    if (!Array.isArray(parsed) || parsed.length < 2) return null
+    if (!parsed.every((x) => typeof x === 'string' && String(x).trim())) {
+      return null
     }
+    const wires = normalizeWires(parsed as string[])
+    return wires.length >= 2 ? wires : null
+  } catch {
+    return null
   }
-  return normalizeWires([trimmed])
 }
 
-function serializeDraft(wires: readonly string[]): string {
-  const normalized = normalizeWires(wires)
-  if (normalized.length === 0) return ''
-  if (normalized.length === 1) return normalized[0]!
-  return JSON.stringify(normalized)
+/** Expand a slots list that collapsed a JSON wire-list into one textarea. */
+export function coerceStoredSlots(slots: readonly string[]): string[] {
+  if (slots.length === 1) {
+    const expanded = expandMistakenWireListJson(slots[0] ?? '')
+    if (expanded) return expanded
+  }
+  return normalizeWires(slots)
 }
 
 function coerceEntry(raw: unknown): WireCacheEntry | null {
@@ -73,7 +83,7 @@ function coerceEntry(raw: unknown): WireCacheEntry | null {
     return null
   }
   if (Array.isArray(obj.wires)) {
-    const wires = normalizeWires(
+    const wires = coerceStoredSlots(
       obj.wires.filter((x): x is string => typeof x === 'string'),
     )
     if (wires.length === 0) return null
@@ -81,9 +91,11 @@ function coerceEntry(raw: unknown): WireCacheEntry | null {
   }
   // Legacy single-wire entries.
   if (typeof obj.wire === 'string' && obj.wire.trim()) {
+    const wires = coerceStoredSlots([obj.wire.trim()])
+    if (wires.length === 0) return null
     return {
       id: obj.id,
-      wires: [obj.wire.trim()],
+      wires,
       touchedAt: obj.touchedAt,
     }
   }
@@ -114,11 +126,7 @@ function readBag(): WireCacheBag {
     const legacy = localStorage.getItem(LEGACY_KEY)
     if (legacy?.trim()) {
       const wire = legacy.trim()
-      try {
-        localStorage.setItem(DRAFT_KEY, wire)
-      } catch {
-        /* ignore */
-      }
+      writeDraft([wire])
       const id = wireAliasBagKey(wire)
       const bag: WireCacheBag =
         id === 'raw:'
@@ -158,7 +166,6 @@ function enforceLimit(bag: WireCacheBag): WireCacheBag {
   }
   for (const e of evicted) {
     clearStoredAliases(e.id)
-    // Legacy: aliases may still be keyed by a single-wire paste.
     if (e.wires.length === 1) clearStoredAliases(e.wires[0]!)
   }
   const ids = new Set(entries.map((e) => e.id))
@@ -170,19 +177,83 @@ function enforceLimit(bag: WireCacheBag): WireCacheBag {
   return { activeId, entries }
 }
 
+function parseDraftSlotsPayload(raw: string | null): string[] | null {
+  if (raw == null || !raw.trim()) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const obj = parsed as Record<string, unknown>
+    if (obj.v !== 1 || !Array.isArray(obj.wires)) return null
+    return coerceStoredSlots(
+      obj.wires.filter((x): x is string => typeof x === 'string'),
+    )
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Migrate legacy `wireDraft` values:
+ * - plain wire → [wire]
+ * - accidental JSON string array from the previous multi-draft format → expanded
+ */
+function parseLegacyDraftKey(raw: string | null): string[] {
+  if (raw == null) return []
+  const trimmed = raw.trim()
+  if (!trimmed) return []
+  const expanded = expandMistakenWireListJson(trimmed)
+  if (expanded) return expanded
+  // Do not treat a single-element JSON array as a wire list envelope.
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown
+      if (
+        Array.isArray(parsed) &&
+        parsed.length === 1 &&
+        typeof parsed[0] === 'string'
+      ) {
+        return coerceStoredSlots([parsed[0]])
+      }
+    } catch {
+      /* plain text */
+    }
+  }
+  return coerceStoredSlots([trimmed])
+}
+
 function readDraft(): string[] {
   try {
-    return parseDraft(localStorage.getItem(DRAFT_KEY))
+    const fromSlots = parseDraftSlotsPayload(
+      localStorage.getItem(DRAFT_SLOTS_KEY),
+    )
+    if (fromSlots && fromSlots.length > 0) return fromSlots
+
+    const legacy = parseLegacyDraftKey(localStorage.getItem(DRAFT_KEY))
+    if (legacy.length > 0) {
+      // Promote into the structured key and scrub JSON pollution from DRAFT_KEY.
+      writeDraft(legacy)
+      return legacy
+    }
   } catch {
-    return []
+    /* ignore */
   }
+  return []
 }
 
 function writeDraft(wires: readonly string[]): void {
   try {
-    const serialized = serializeDraft(wires)
-    if (!serialized) localStorage.removeItem(DRAFT_KEY)
-    else localStorage.setItem(DRAFT_KEY, serialized)
+    const normalized = normalizeWires(wires)
+    if (normalized.length === 0) {
+      localStorage.removeItem(DRAFT_SLOTS_KEY)
+      localStorage.removeItem(DRAFT_KEY)
+      return
+    }
+    const payload: DraftSlotsPayload = { v: 1, wires: normalized }
+    localStorage.setItem(DRAFT_SLOTS_KEY, JSON.stringify(payload))
+    // Keep legacy key as the first wire only (never a JSON array).
+    localStorage.setItem(DRAFT_KEY, normalized[0]!)
   } catch {
     /* ignore */
   }
@@ -198,7 +269,7 @@ export function getStoredWires(): string[] {
   const bag = readBag()
   if (bag.activeId) {
     const hit = bag.entries.find((e) => e.id === bag.activeId)
-    if (hit) return [...hit.wires]
+    if (hit) return coerceStoredSlots(hit.wires)
   }
   return []
 }
@@ -210,7 +281,7 @@ export function getStoredWire(): string {
 
 /** Persist the textarea draft slots (does not grow the LRU list). */
 export function setStoredWires(wires: readonly string[]): void {
-  writeDraft(wires)
+  writeDraft(coerceStoredSlots(wires))
 }
 
 /** @deprecated Prefer setStoredWires */
@@ -223,7 +294,7 @@ export function setStoredWire(wire: string): void {
  * Same fingerprint updates in place; oldest entries drop past the cap.
  */
 export function rememberDecodedWires(wires: readonly string[]): void {
-  const normalized = normalizeWires(wires)
+  const normalized = coerceStoredSlots(wires)
   if (normalized.length === 0) return
   writeDraft(normalized)
   const id = aliasBagKeyForWires(normalized)
@@ -247,7 +318,7 @@ export function rememberDecodedWire(wire: string): void {
 
 /** Remove one session that matches this wire list (or a single-wire id). */
 export function removeStoredWires(wires: readonly string[]): void {
-  const normalized = normalizeWires(wires)
+  const normalized = coerceStoredSlots(wires)
   if (normalized.length === 0) {
     writeDraft([])
     return

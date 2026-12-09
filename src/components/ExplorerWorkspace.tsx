@@ -59,6 +59,7 @@ import {
 } from '../lib/solana/rpc'
 import {
   clearStoredWire,
+  coerceStoredSlots,
   getStoredWires,
   rememberDecodedWires,
   setStoredWires,
@@ -150,7 +151,7 @@ export function ExplorerWorkspace() {
   const bootstrappedUrlRef = useRef<string | null>(null)
 
   const [slots, setSlots] = useState<string[]>(() => {
-    const fromLoc = explorerIngressListFromLocation()
+    const fromLoc = coerceStoredSlots(explorerIngressListFromLocation())
     if (fromLoc.length > 0) return fromLoc
     const stored = getStoredWires()
     return stored.length > 0 ? stored : ['']
@@ -159,7 +160,7 @@ export function ExplorerWorkspace() {
   // Written only via commitSlotOrigins (eager) so decode/URL never see a stale ref.
   const slotOriginsRef = useRef<SlotUrlOrigin[]>(['wire'])
   const [, setSlotOrigins] = useState<SlotUrlOrigin[]>(() => {
-    const fromLoc = explorerIngressListFromLocation()
+    const fromLoc = coerceStoredSlots(explorerIngressListFromLocation())
     const initial: SlotUrlOrigin[] =
       fromLoc.length > 0
         ? fromLoc.map(slotUrlOriginForIngress)
@@ -507,13 +508,14 @@ export function ExplorerWorkspace() {
     }
 
     if (routeIngresses.length > 0) {
-      const key = routeIngresses.join('\0')
+      const healed = coerceStoredSlots(routeIngresses)
+      const key = healed.join('\0')
       if (bootstrappedUrlRef.current === key) return
       bootstrappedUrlRef.current = key
-      setSlots(routeIngresses)
-      commitSlotOrigins(routeIngresses.map(slotUrlOriginForIngress))
-      setStoredWires(routeIngresses)
-      run(routeIngresses)
+      setSlots(healed)
+      commitSlotOrigins(healed.map(slotUrlOriginForIngress))
+      setStoredWires(healed)
+      run(healed)
       return
     }
 
@@ -521,6 +523,7 @@ export function ExplorerWorkspace() {
     bootstrappedUrlRef.current = ''
     const stored = getStoredWires()
     if (stored.length > 0) {
+      setSlots(stored)
       commitSlotOrigins(stored.map(slotUrlOriginForIngress))
       run(stored)
     }
