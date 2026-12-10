@@ -1026,6 +1026,27 @@ a.tx-signature-solscan:hover {
 .frame-strip-head .addr-display {
   min-width: 0;
 }
+.frame-strip-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.frame-privacy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: 0 0 0.95rem;
+  color: var(--muted);
+}
+.frame-privacy-icon.is-private {
+  color: var(--accent);
+}
+.frame-privacy-icon.is-public {
+  color: var(--muted);
+}
 .frame-strip-vars {
   display: flex;
   flex-wrap: wrap;

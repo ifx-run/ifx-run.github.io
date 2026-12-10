@@ -121,6 +121,8 @@ import {
 import {
   inferFrameWriteGates,
   ixHasWriteAuthority,
+  type FramePrivacy,
+  type FrameWriteGateInfo,
 } from '../lib/ifx/frame-write-gate'
 
 const DATA_ENCODINGS: DataEncoding[] = ['hex', 'base58', 'base64']
@@ -1774,6 +1776,7 @@ function InstructionList({
           </div>
           <FrameStrips
             frames={frames}
+            frameWriteGates={frameWriteGates}
             aliases={aliases}
             wireKey={wireKey}
             cluster={
@@ -2670,8 +2673,67 @@ function AddressDisplay({
   )
 }
 
+function FramePrivacyIcon({
+  privacy,
+}: {
+  privacy: FramePrivacy | undefined
+}) {
+  const { t } = useApp()
+  if (privacy === 'private') {
+    return (
+      <span
+        className="frame-privacy-icon is-private"
+        title={t.framePrivateHint}
+        aria-label={t.framePrivateHint}
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="7.5" width="10" height="6.5" rx="1.6" />
+          <path d="M5.25 7.5V5.25a2.75 2.75 0 0 1 5.5 0V7.5" />
+        </svg>
+      </span>
+    )
+  }
+  if (privacy === 'public') {
+    return (
+      <span
+        className="frame-privacy-icon is-public"
+        title={t.framePublicHint}
+        aria-label={t.framePublicHint}
+      >
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="8" r="6" />
+          <path d="M2.2 8h11.6" />
+          <path d="M8 2a8.5 8.5 0 0 1 2.4 6A8.5 8.5 0 0 1 8 14a8.5 8.5 0 0 1-2.4-6A8.5 8.5 0 0 1 8 2Z" />
+        </svg>
+      </span>
+    )
+  }
+  return <span className="frame-privacy-icon is-unknown" aria-hidden="true" />
+}
+
 function FrameStrips({
   frames,
+  frameWriteGates,
   aliases,
   wireKey,
   cluster,
@@ -2682,6 +2744,7 @@ function FrameStrips({
   onJumpDef,
 }: {
   frames: FrameView[]
+  frameWriteGates: ReadonlyMap<string, FrameWriteGateInfo>
   aliases: Record<string, string>
   wireKey: string
   cluster?: string
@@ -2705,14 +2768,19 @@ function FrameStrips({
             ) : (
               <span className="frame-strip-ord muted">{t.frameStrip}</span>
             )}
-            <AddressDisplay
-              address={frame.address}
-              aliases={aliases}
-              wireKey={wireKey}
-              cluster={cluster}
-              onRename={onRenameAddress}
-              onClear={onClearAddress}
-            />
+            <span className="frame-strip-identity">
+              <FramePrivacyIcon
+                privacy={frameWriteGates.get(frame.address)?.privacy}
+              />
+              <AddressDisplay
+                address={frame.address}
+                aliases={aliases}
+                wireKey={wireKey}
+                cluster={cluster}
+                onRename={onRenameAddress}
+                onClear={onClearAddress}
+              />
+            </span>
           </div>
           <div className="frame-strip-vars" role="list">
             {frame.vars.map((v) => {
