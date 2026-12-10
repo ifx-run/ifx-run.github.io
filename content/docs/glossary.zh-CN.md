@@ -57,11 +57,13 @@
 |------|------|--------------|
 | **`ifx_create_frame`** | 一次性开通 PDA | **Create** 分配 `tape` + `payload_at`；与业务 tx 分离。 |
 | **`ifx_reset_frame`** | 开始新 session | **Reset** session 计数（lazy tape）。仅顶层；私有 Frame 时 on-curve **`authority`** signer。 |
-| **`ifx_close_frame`** | 收回 rent | **Close** Frame PDA。仅顶层；**`authority`** signer 须匹配。 |
+| **`ifx_close_frame`** | 收回 rent | **Close** Frame PDA。仅顶层；**`authority`** signer 须匹配；rent 打到可写 **`destination`**。 |
 | **`ifx_let`** | 追加 binding | **`let`** = 绑定名字/值（SSA）。仅顶层（`LetNotTopLevel`）；私有 Frame 时 on-curve **`authority`** signer。 |
 | **`ifx_assert`** | 条件不满足则 revert | 对 **`Expr`** 做 **`assert!`** 式检查。 |
+| **`ifx_assert_multi`** | 首条不满足则 revert | 一条 ix 里多条 **`Expr`** guard；失败下标在 return data。 |
 | **`ifx_patched_cpi`** | 从 tape 填 CPI `data` 再 invoke | **Patched** = 模板指令字节 + 运行前覆盖。 |
 | **`ifx_if_else`** | 条件分支 | **`if` / `else`** 作用于 **`Expr`**；每侧为 **`IfElseArm`**（`Skip`、`Revert`，或 1–254 个 **`Cpi`** 步）。 |
+| **`ifx_let_patched_cpi`** | CPI 后绑定其 return data | 把**这次**调用的 return data 切片 **`let`** 到 tape。仅顶层。 |
 
 前缀 **`ifx_`** 与 program 模块一致，便于在浏览器里检索。
 
@@ -74,7 +76,7 @@
 | 术语 | 含义 | 为何这样命名 |
 |------|------|--------------|
 | **`Value`** | `{ index: u8 }` | 指向前序 binding 的**最小引用** — 不含字节本身。 |
-| **`Expr`** | 扁平 Borsh enum（tag 0–51） | **表达式**树：字面量、运算、**`Value { index }`**、比较。用 **Borsh** 编码，不用 Anchor 递归 coder。 |
+| **`Expr`** | 扁平 Borsh enum（tag 0–60） | **表达式**树：字面量、运算、**`Value { index }`**、比较。用 **Borsh** 编码，不用 Anchor 递归 coder。 |
 | **`LetBinding`** | **`ifx_let`** 中的一次加载或计算 | **Binding** = 产生一条新 tape record（账户读、sysvar、SPL 字段或 **`Eval`**）。 |
 | **`Eval`** | 带嵌套 **`Expr`** 的 `LetBinding` 变体 | **Evaluate**：对更早的 index 求值，结果 append 到 tape。 |
 | **`Cond`**（SDK） | `TypedExpr<"bool">` 或 `ScratchValue<"bool">` | assert / if_else 的条件类型别名；链上无单独类型。 |

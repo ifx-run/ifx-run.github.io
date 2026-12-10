@@ -57,11 +57,13 @@ The **Frame** PDA holds a byte buffer (**tape**) plus a small index table. Names
 |-------------|------|---------------|
 | **`ifx_create_frame`** | Provision PDA once | **Create** allocates `tape` + `payload_at`; separate from business txs. |
 | **`ifx_reset_frame`** | Start a clean session | **Reset** session counters (lazy tape). Top-level only; on-curve **`authority`** signer when private. |
-| **`ifx_close_frame`** | Reclaim rent | **Close** Frame PDA. Top-level only; **`authority`** signer must match. |
+| **`ifx_close_frame`** | Reclaim rent | **Close** Frame PDA. Top-level only; **`authority`** signer must match; rent goes to writable **`destination`**. |
 | **`ifx_let`** | Append bindings | **`let`** = bind a name/value (SSA). Top-level only (`LetNotTopLevel`); on-curve **`authority`** signer when private. |
 | **`ifx_assert`** | Hard-fail if false | **`assert!`**-style condition on **`Expr`**. |
+| **`ifx_assert_multi`** | Hard-fail on first false | Several **`Expr`** guards in one ix; failing index in return data. |
 | **`ifx_patched_cpi`** | CPI with tape-filled `data` | **Patched** = template instruction bytes + overlays from tape before **`invoke`**. |
 | **`ifx_if_else`** | Conditional arm | **`if` / `else`** on **`Expr`**; each arm is an **`IfElseArm`** (`Skip`, `Revert`, or 1–254 **`Cpi`** steps). |
+| **`ifx_let_patched_cpi`** | CPI, then bind its return data | **`let`** slices of **that** call's return data onto the tape. Top-level only. |
 
 Prefix **`ifx_`** matches the program module and keeps instruction names grep-friendly in explorers.
 
@@ -74,7 +76,7 @@ Prefix **`ifx_`** matches the program module and keeps instruction names grep-fr
 | Term | Meaning | Why this name |
 |------|---------|---------------|
 | **`Value`** | `{ index: u8 }` | Minimal **reference** to a prior binding — not the bytes themselves. |
-| **`Expr`** | Flat Borsh enum (tags 0–51) | **Expression** tree: literals, ops, **`Value { index }`**, comparisons. Encoded with **Borsh**, not Anchor recursive coder. |
+| **`Expr`** | Flat Borsh enum (tags 0–60) | **Expression** tree: literals, ops, **`Value { index }`**, comparisons. Encoded with **Borsh**, not Anchor recursive coder. |
 | **`LetBinding`** | One load or compute in **`ifx_let`** | **Binding** = produce one new tape record (account read, sysvar, SPL field, or **`Eval`**). |
 | **`Eval`** | `LetBinding` variant with nested **`Expr`** | **Evaluate** expression over earlier indices, append result to tape. |
 | **`Cond`** (SDK) | `TypedExpr<"bool">` or `ScratchValue<"bool">` | Condition type alias for assert / if_else — not a separate on-chain type. |

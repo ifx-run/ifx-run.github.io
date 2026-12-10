@@ -96,7 +96,7 @@ let mut scratch = FrameScratch::for_public_frame(
 let reset_ix = scratch.ix_reset();
 let one = scratch.let_const_u64(1)?;
 let let_ix = scratch.ix_let_single(&one)?;
-let assert_ix = scratch.ix_assert(&expr::non_zero(expr::r(&one)))?;
+let assert_ix = scratch.ix_assert(expr::non_zero(&one))?;
 // send [reset_ix, let_ix, assert_ix]
 ```
 
@@ -104,6 +104,7 @@ Create once with `FrameScratch::plan_public_frame(...)`.
 
 ## What’s new in 0.2.0
 
+- **Direct binding handles in `expr` (Rust & Go):** pass planned bindings straight into `expr` / `ix_assert` / `if_else` — Rust takes `impl IntoExpr` (`expr::non_zero(&one)`, no `expr::r` or `.index`); Go takes compile-time-checked `expr.Input` (`expr.NonZero(one)`).
 - **Ambient `Expr` reads:** read `frameGeneration` / `frameIndexCount` / `frameAuthority`, Clock fields, and `sysvarRentMinimumBalance(dataLenExpr)` directly inside `ixAssert` / `ixIfElse` without spending a tape `let`.
 - **Cross-Frame lets (`ForeignFrame*`):** read another Frame’s values or headers (`foreignFrameValue`, `foreignFrameGeneration`, `foreignFrameIndexCount`, `foreignFrameAuthority`).
 - **`ifx_close_frame` `destination`:** rent refunds go to a writable `destination` account (TS `ixCloseFrame(authority, { destination })`, Go `IxCloseFrame(authority, destination)`, Rust `build_ix_close_frame(frame, authority, destination, opts)`; planner helpers default to `authority`).

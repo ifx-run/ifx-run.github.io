@@ -96,7 +96,7 @@ let mut scratch = FrameScratch::for_public_frame(
 let reset_ix = scratch.ix_reset();
 let one = scratch.let_const_u64(1)?;
 let let_ix = scratch.ix_let_single(&one)?;
-let assert_ix = scratch.ix_assert(&expr::non_zero(expr::r(&one)))?;
+let assert_ix = scratch.ix_assert(expr::non_zero(&one))?;
 // 发送 [reset_ix, let_ix, assert_ix]
 ```
 
@@ -104,6 +104,7 @@ let assert_ix = scratch.ix_assert(&expr::non_zero(expr::r(&one)))?;
 
 ## 0.2.0 新变化
 
+- **Rust / Go 直接向 `expr` 传绑定句柄：** Rust 的 `expr::*` / `ix_assert` / `let_eval` / `if_else` 接收 `impl IntoExpr`（直接传 `&one`，不再需要 `expr::r` 或 `.index`）；Go 改为编译期校验的 `expr.Input`（直接传 `ScratchValue`，如 `expr.NonZero(one)`）。
 - **Ambient `Expr` 读取：** 在 `ixAssert` / `ixIfElse` 中可直接读取 `frameGeneration` / `frameIndexCount` / `frameAuthority`、Clock 字段与 `sysvarRentMinimumBalance(dataLenExpr)`，不再需要额外占一条 `let`。
 - **跨 Frame 读取（`ForeignFrame*`）：** 支持读取另一个 Frame 的值与头部元数据（`foreignFrameValue`、`foreignFrameGeneration`、`foreignFrameIndexCount`、`foreignFrameAuthority`）。
 - **`ifx_close_frame` 新增 `destination`：** 租金退回到指定可写账户 `destination`（TS `ixCloseFrame(authority, { destination })`、Go `IxCloseFrame(authority, destination)`、Rust `build_ix_close_frame(frame, authority, destination, opts)`；planner 便捷方法默认退给 `authority`）。

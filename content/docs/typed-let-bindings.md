@@ -19,6 +19,8 @@ SDK helpers: [`@ifx-run/sdk`](../sdk/README.md) / [`ifx-sdk`](../rust-sdk/README
 
 `AccountDataSlice`: owner-checked raw read — `remaining[account_index].owner` must equal `remaining[expected_program_owner].key()`.
 
+`Eval` reads bindings already on the tape. A later `ifx_let` cannot see `set_return_data` from an earlier CPI. Capture that blob with `ifx_let_patched_cpi` (CPI and the `{ ty, offset }` slices in the same instruction). Values the callee wrote into an account (token `amount`, and so on) stay typed lets.
+
 ---
 
 ## Sysvar — tags 3–8
@@ -88,7 +90,21 @@ See [lighthouse-full-coverage.md](./lighthouse-full-coverage.md) for field table
 
 Tests: [`tests/lighthouse_coverage_lets.ts`](../tests/lighthouse_coverage_lets.ts).
 
-**Next append-only tag: `68`.**
+---
+
+## Ambient frame and foreign Frame — tags 68–72
+
+| Tag | Variant | Type | Accounts |
+|-----|---------|------|----------|
+| 68 | `FrameAuthority` | Pubkey | none |
+| 69 | `ForeignFrameValue { account_index, value_index }` | source tape type (not on the wire) | remaining Frame, not this instruction's `frame` |
+| 70 | `ForeignFrameGeneration` | U64 | remaining Frame |
+| 71 | `ForeignFrameIndexCount` | U16 | remaining Frame |
+| 72 | `ForeignFrameAuthority` | Pubkey | remaining Frame |
+
+`ForeignFrame*` aimed at this instruction's `frame` fails with `ForeignFrameIsSelf` (6045). SDK planners take the type from the source `ScratchValue` (`letForeignFrameValue`) or an explicit `ValueType` (`plan_foreign_frame_value`).
+
+**Next append-only tag: `73`.**
 
 ---
 
@@ -105,6 +121,11 @@ Tests: [`tests/lighthouse_coverage_lets.ts`](../tests/lighthouse_coverage_lets.t
 | `splTokenAccountOwnerIsDerived(ata)` | `SplTokenAccountOwnerIsDerived` |
 | `stakeAuthorizedStaker(stake)` | `StakeAuthorizedStaker` |
 | `upgradeableProgramDataTag(programData)` | `UpgradeableProgramDataTag` |
+| `frameAuthority()` | `FrameAuthority` |
+| `foreignFrameValue(frame, source)` | `ForeignFrameValue` |
+| `foreignFrameGeneration(frame)` | `ForeignFrameGeneration` |
+| `foreignFrameIndexCount(frame)` | `ForeignFrameIndexCount` |
+| `foreignFrameAuthority(frame)` | `ForeignFrameAuthority` |
 
 Low-level: `binding.*` + `scratch.planAtRemainingIndex`.
 
@@ -112,4 +133,4 @@ Low-level: `binding.*` + `scratch.planAtRemainingIndex`.
 
 ## Adding opcodes
 
-Tags are **append-only**. Next free id: **68**. New variants require program + SDK + IDL + both typed-let-bindings docs.
+Tags are **append-only**. Next free id: **73**. New variants require program + SDK + IDL + both typed-let-bindings docs.

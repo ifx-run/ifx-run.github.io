@@ -89,7 +89,7 @@ Index addressing and `payload_at` are **shipped** — see [implementation.md](./
 - The address **is** the commitment to `(payer, frame_id)` from create. Integrators persist **`scratch.frame`** (pubkey) + `tape_len` (+ `authority` when private). They may discard `frame_id` after provisioning.
 - On-chain validation on non-create paths: `FrameAccount::try_from` (Ifx owner + layout) and, for writes/close, [`frame-authority.md`](./frame-authority.md) write gates. Passing a random non-Frame pubkey fails; passing a **different valid Frame** address is the same class of bug as using the wrong ATA in any Solana program — prevented by the SDK/planner, not by re-deriving seeds.
 
-**Integrator checklist:** use `planPublicFrame` / `planNewFrame` once → persist `frame` pubkey → all later txs use `FrameScratch` methods or `createIx*` with that pubkey only. To reclaim rent, `ixCloseFrame` also needs only `frame` + `authority` signer — no `frame_id`.
+**Integrator checklist:** use `planPublicFrame` / `planNewFrame` once → persist `frame` pubkey → all later txs use `FrameScratch` methods or `createIx*` with that pubkey only. To reclaim rent, `ixCloseFrame` needs the `frame` plus an `authority` signer — no `frame_id`. Rent goes to `opts.destination`, or `authority` when omitted.
 
 **Mainnet public Frame pool (`tape_len = 1024`):**
 
@@ -133,6 +133,7 @@ On-chain reads use the [`LetBinding`](./typed-let-bindings.md) enum (tags `0`–
   - **RawPatched (type-unsafe):** template `data` + **`patches`** (`PatchList`); byte overlay before invoke — DEX / custom / non-registry layouts. **Program id is builder-chosen**; Ifx does not maintain a Raw allowlist ([`raw-cpi-patches.md`](./raw-cpi-patches.md) § design intent).
   - **Static:** template `data` invoked as-is (empty `PatchList`); program id also builder-chosen.
 - Unconditional patched CPI: **`ifx_patched_cpi(arm: Cpi)`** — **RawPatched** or **Structured** (requires patch apply).
+- **`ifx_let_patched_cpi(args: LetPatchedCpiArgs)`** — one CPI (**Static**, non-empty **RawPatched**, or **Structured**), then append fixed-width slices of **that** call's return data (`{ ty, offset: u16 }`, count 1–255). Top-level write only; not valid inside `ifx_if_else`. A later `ifx_let` cannot see return data from a CPI this instruction did not invoke. Width is `ty.size()` (little-endian). Offset is a constant, not an `Expr`.
 - **`RawCpiPatch`:** `{ data_offset: u16, source: Value }` — **RawPatched only**.
 
 **Division of responsibility:** prefer **Structured** for registry ix (System / SPL / Token-2022 / Stake). Use **Raw** when generality matters — same trade-off as typed vs `unsafe` APIs: the **transaction constructor** is responsible for correct template, accounts, offsets, and target program. Optional Raw whitelists would not be meaningfully safer without duplicating Structured field-by-field.

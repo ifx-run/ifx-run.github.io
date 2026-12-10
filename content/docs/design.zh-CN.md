@@ -89,7 +89,7 @@ index 寻址与 `payload_at` **已上线** — 见 [implementation.zh-CN.md](./i
 - 地址本身即 create 时对 `(payer, frame_id)` 的承诺。集成方持久化 **`scratch.frame`**（pubkey）+ `tape_len`（私有 Frame 另记 `authority`）；**create 之后可丢弃 `frame_id`**。
 - 非 create 路径的链上校验：`FrameAccount::try_from`（Ifx owner + layout），写操作另见 [frame-authority.zh-CN.md](./frame-authority.zh-CN.md)。传入随机非 Frame 地址会失败；传入 **另一个合法 Frame** 属于「账户 pubkey 传错」，与任意 Solana 程序中用错 ATA 同类 — 由 SDK/planner 防范，而非靠重复验 seeds。
 
-**集成清单：** 一次 `planPublicFrame` / `planNewFrame` → 持久化 `frame` 地址 → 之后所有业务 tx 仅用该 pubkey 调用 `FrameScratch` 或 `createIx*`。回收 rent 的 `ixCloseFrame` 同样只需 `frame` + `authority` 签名 — 不需要 `frame_id`。
+**集成清单：** 一次 `planPublicFrame` / `planNewFrame` → 持久化 `frame` 地址 → 之后所有业务 tx 仅用该 pubkey 调用 `FrameScratch` 或 `createIx*`。回收 rent 的 `ixCloseFrame` 需要 `frame` 与 `authority` 签名 — 不需要 `frame_id`。rent 打到 `opts.destination`，省略时为 `authority`。
 
 **主网公共 Frame 池（`tape_len = 1024`）：**
 
@@ -133,6 +133,7 @@ FrX9mVQYAfwz7BPnKC9qoU1xpc9qcwLZYhaedxg4qTMR
   - **RawPatched（type-unsafe）：** 模板 `data` + **`patches`** 字节覆盖 — DEX / 自定义 / 非 registry layout。**program id 由构造者指定**；Ifx 不对 Raw 维护白名单（[`raw-cpi-patches.zh-CN.md`](./raw-cpi-patches.zh-CN.md) § 设计意图）。
   - **Static：** 模板 `data` 原样 invoke；program id 同样由构造者指定。
 - 无条件 patched CPI：**`ifx_patched_cpi(arm: Cpi)`** — **RawPatched** 或 **Structured**（须 apply patch）。
+- **`ifx_let_patched_cpi(args: LetPatchedCpiArgs)`** — 一次 CPI（**Static**、非空 **RawPatched** 或 **Structured**），然后把**这次**调用的 return data 按定宽切片 append（`{ ty, offset: u16 }`，1–255 条）。仅顶层写；不能放进 `ifx_if_else`。之后的 `ifx_let` 看不到这次 return data。宽度是 `ty.size()`（小端）。`offset` 是常量，不是 `Expr`。
 - **`RawCpiPatch`：** `{ data_offset: u16, source: Value }` — **仅 RawPatched**。
 
 **责任划分：** registry 能覆盖的 ix 优先 **Structured**（System / SPL / Token-2022 / Stake）。需要通用性时用 **Raw** — 与 typed API vs `unsafe` 同类：**交易构造者**负责模板、账户、offset 与目标 program。可选 Raw 白名单若不做到与 Structured 同粒度的 ix+字段校验，并无实质安全增益，只会重复 registry 并损害通用性。
