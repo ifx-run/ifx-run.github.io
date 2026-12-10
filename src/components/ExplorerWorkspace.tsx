@@ -3056,7 +3056,16 @@ function InstructionBody({
 
       <section className="ix-section">
         <h3 className="ix-section-title">{t.accounts}</h3>
-        <ul className="acct-list">
+        <ul
+          className={
+            ix.isIfx &&
+            (hasWriteAuthority ||
+              ix.l1?.args.kind === 'close_frame' ||
+              ix.ifxName === 'ifx_close_frame')
+              ? 'acct-list has-wide-idx'
+              : 'acct-list'
+          }
+        >
           {ix.accounts.map((a, i) => {
             const named = ix.isIfx
               ? ifxAccountLabel(ix, i, t, hasWriteAuthority)

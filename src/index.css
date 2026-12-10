@@ -1996,7 +1996,7 @@ a.tx-signature-solscan:hover {
 }
 .acct-list li {
   display: grid;
-  grid-template-columns: 2.25rem auto minmax(0, 1fr);
+  grid-template-columns: minmax(2.4rem, auto) auto minmax(0, 1fr);
   gap: 0.25rem 0.45rem;
   align-items: start;
   padding: 0.12rem 0.2rem;
@@ -2007,6 +2007,9 @@ a.tx-signature-solscan:hover {
     background 0.35s ease,
     border-color 0.35s ease,
     box-shadow 0.35s ease;
+}
+.acct-list.has-wide-idx li {
+  grid-template-columns: minmax(5.2rem, auto) auto minmax(0, 1fr);
 }
 .acct-list li.is-flash {
   background: color-mix(in srgb, var(--accent) 18%, transparent);
@@ -2522,8 +2525,9 @@ a.tx-signature-solscan:hover {
     padding-left: 0.5rem;
   }
 
-  .acct-list li {
-    grid-template-columns: 2.1rem minmax(0, 1fr);
+  .acct-list li,
+  .acct-list.has-wide-idx li {
+    grid-template-columns: minmax(2.1rem, auto) minmax(0, 1fr);
     grid-template-areas:
       'idx flags'
       'addr addr';
