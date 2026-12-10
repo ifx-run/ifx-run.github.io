@@ -118,6 +118,10 @@ import {
   collectFrameViews,
   type FrameView,
 } from '../lib/ifx/frame-bindings'
+import {
+  inferFrameWriteGates,
+  ixHasWriteAuthority,
+} from '../lib/ifx/frame-write-gate'
 
 const DATA_ENCODINGS: DataEncoding[] = ['hex', 'base58', 'base64']
 const AUTO_DECODE_MS = 280
@@ -1532,6 +1536,10 @@ function InstructionList({
     () => collectFrameViews(instructions),
     [instructions],
   )
+  const frameWriteGates = useMemo(
+    () => inferFrameWriteGates(instructions),
+    [instructions],
+  )
   const [expanded, setExpanded] = useState(() => defaultExpanded(instructions))
   const [flashLine, setFlashLine] = useState<BindingDef | null>(null)
   const [refsModal, setRefsModal] = useState<RefsModalState | null>(null)
@@ -1866,6 +1874,7 @@ function InstructionList({
                 <InstructionBody
                   ix={ix}
                   instructions={instructions}
+                  hasWriteAuthority={ixHasWriteAuthority(ix, frameWriteGates)}
                   flashLine={
                     flashLine?.ixIndex === ix.index ? flashLine.lineIndex : null
                   }
@@ -2894,6 +2903,7 @@ function RefsModal({
 function InstructionBody({
   ix,
   instructions,
+  hasWriteAuthority,
   flashLine,
   refIndex,
   aliases,
@@ -2908,6 +2918,7 @@ function InstructionBody({
 }: {
   ix: ExploredInstruction
   instructions: ExploredInstruction[]
+  hasWriteAuthority: boolean
   flashLine: number | null
   refIndex: Map<string, BindingLoc[]>
   aliases: Record<string, string>
@@ -2946,9 +2957,15 @@ function InstructionBody({
     }
   }, [])
 
+  const frameIdx = ix.isIfx ? ifxFrameAccountIndex(ix) : 0
+  const remainingBase = ix.isIfx
+    ? frameIdx + 1 + (hasWriteAuthority ? 1 : 0)
+    : 0
+
   /**
    * Highlight remaining_accounts slice `[start, start+len)`.
-   * Ifx: wire indexes skip frame at keys[0], so abs = remaining + 1.
+   * Ifx: wire indexes skip frame at keys[0] (and write-gate authority at keys[1]
+   * on private Frames), so abs = remaining + remainingBase.
    * `role` paints the first slot as CPI program when requested.
    */
   const focusRemainingRange = useCallback(
@@ -2962,7 +2979,7 @@ function InstructionBody({
       const list: { abs: number; role: 'program' | 'key' | 'plain' }[] = []
       for (let i = 0; i < len; i++) {
         const rem = start + i
-        const abs = ix.isIfx ? rem + 1 : rem
+        const abs = ix.isIfx ? rem + remainingBase : rem
         if (abs < 0 || abs >= ix.accounts.length) continue
         list.push({
           abs,
@@ -2984,7 +3001,7 @@ function InstructionBody({
       if (flashTimer.current) clearTimeout(flashTimer.current)
       flashTimer.current = setTimeout(() => setFlashAccts([]), 1200)
     },
-    [ix.accounts.length, ix.index, ix.isIfx],
+    [ix.accounts.length, ix.index, ix.isIfx, remainingBase],
   )
 
   const focusRemainingAccount = useCallback(
@@ -3041,15 +3058,16 @@ function InstructionBody({
         <h3 className="ix-section-title">{t.accounts}</h3>
         <ul className="acct-list">
           {ix.accounts.map((a, i) => {
-            const named = ix.isIfx ? ifxAccountLabel(ix, i, t) : null
-            const frameIdx = ix.isIfx ? ifxFrameAccountIndex(ix) : 0
+            const named = ix.isIfx
+              ? ifxAccountLabel(ix, i, t, hasWriteAuthority)
+              : null
             const idxLabel = named
               ? named
               : ix.isIfx
                 ? i === frameIdx
                   ? t.accountFrame
-                  : i > frameIdx
-                    ? `#${i - frameIdx - 1}`
+                  : i >= remainingBase
+                    ? `#${i - remainingBase}`
                     : `#${i}`
                 : `#${i}`
             const idxTitle = named
@@ -3517,6 +3535,7 @@ function ifxAccountLabel(
   ix: { ifxName?: string; l1?: { args: { kind: string } } },
   i: number,
   t: ReturnType<typeof useApp>['t'],
+  hasWriteAuthority = false,
 ): string | null {
   const kind = ix.l1?.args.kind
   const name = ix.ifxName
@@ -3530,6 +3549,9 @@ function ifxAccountLabel(
     if (i === 0) return t.accountPayer
     if (i === 1) return t.accountFrame
     return null
+  }
+  if (hasWriteAuthority && i === 1) {
+    return t.accountAuthority
   }
   return null
 }

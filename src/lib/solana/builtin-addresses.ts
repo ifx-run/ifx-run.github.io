@@ -238,6 +238,15 @@ const FRAME_ENTRIES: ReadonlyArray<readonly [string, string]> = [
   ['FrX9mVQYAfwz7BPnKC9qoU1xpc9qcwLZYhaedxg4qTMR', '2'],
 ]
 
+const PUBLIC_FRAME_SET: ReadonlySet<string> = new Set(
+  FRAME_ENTRIES.map(([address]) => address),
+)
+
+/** True when `address` is one of the known mainnet public Frames. */
+export function isBuiltinPublicFrame(address: string): boolean {
+  return PUBLIC_FRAME_SET.has(address.trim())
+}
+
 function withKindPrefix(
   kind: 'Token' | 'Sysvar' | 'Frame',
   name: string,
