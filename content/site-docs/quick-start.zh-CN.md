@@ -2,15 +2,15 @@
 
 安装 Ifx SDK，按 **两笔交易** 走通 Frame（先 create 一次 → 业务笔以 `ixReset` 开头），再到 [浏览器](/explorer) 粘贴 wire 做离线校验。
 
-请锁定 **`0.1.4`**。省略 `programId` 时默认打 **主网**（`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`）。Localnet / Devnet 请显式传入 `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`。
+请锁定 **`0.2.0`**。省略 `programId` 时默认打 **主网**（`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`）。Localnet / Devnet 请显式传入 `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`。
 
 ## 选择语言
 
 | SDK | 安装 | 示例 |
 |-----|------|------|
-| **TypeScript** | `npm i @ifx-run/sdk@0.1.4 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
-| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.1.4` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
-| **Rust** | `cargo add ifx-sdk@0.1.4` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
+| **TypeScript** | `npm i @ifx-run/sdk@0.2.0 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
+| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.2.0` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
+| **Rust** | `cargo add ifx-sdk@0.2.0` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
 
 ## 固定形态（三语言相同）
 
@@ -96,11 +96,17 @@ let mut scratch = FrameScratch::for_public_frame(
 let reset_ix = scratch.ix_reset();
 let one = scratch.let_const_u64(1)?;
 let let_ix = scratch.ix_let_single(&one)?;
-let assert_ix = scratch.ix_assert(&expr::non_zero(one.as_expr()))?;
+let assert_ix = scratch.ix_assert(&expr::non_zero(expr::r(&one)))?;
 // 发送 [reset_ix, let_ix, assert_ix]
 ```
 
 一次性 create 用 `FrameScratch::plan_public_frame(...)`。
+
+## 0.2.0 新变化
+
+- **Ambient `Expr` 读取：** 在 `ixAssert` / `ixIfElse` 中可直接读取 `frameGeneration` / `frameIndexCount` / `frameAuthority`、Clock 字段与 `sysvarRentMinimumBalance(dataLenExpr)`，不再需要额外占一条 `let`。
+- **跨 Frame 读取（`ForeignFrame*`）：** 支持读取另一个 Frame 的值与头部元数据（`foreignFrameValue`、`foreignFrameGeneration`、`foreignFrameIndexCount`、`foreignFrameAuthority`）。
+- **`ifx_close_frame` 新增 `destination`：** 租金退回到指定可写账户 `destination`（TS `ixCloseFrame(authority, { destination })`、Go `IxCloseFrame(authority, destination)`、Rust `build_ix_close_frame(frame, authority, destination, opts)`；planner 便捷方法默认退给 `authority`）。
 
 ## 下一步
 

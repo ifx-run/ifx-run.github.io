@@ -2,15 +2,15 @@
 
 Install an Ifx SDK, run a **two-tx** Frame flow (create once → business with `ixReset`), then paste the wire into the [Explorer](/explorer) to verify offline.
 
-Pin **`0.1.4`**. Omitted `programId` targets **mainnet** (`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`). Localnet / devnet: pass `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`.
+Pin **`0.2.0`**. Omitted `programId` targets **mainnet** (`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`). Localnet / devnet: pass `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`.
 
 ## Pick a language
 
 | SDK | Install | Examples |
 |-----|---------|----------|
-| **TypeScript** | `npm i @ifx-run/sdk@0.1.4 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
-| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.1.4` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
-| **Rust** | `cargo add ifx-sdk@0.1.4` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
+| **TypeScript** | `npm i @ifx-run/sdk@0.2.0 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
+| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.2.0` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
+| **Rust** | `cargo add ifx-sdk@0.2.0` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
 
 ## Shape (all languages)
 
@@ -96,11 +96,17 @@ let mut scratch = FrameScratch::for_public_frame(
 let reset_ix = scratch.ix_reset();
 let one = scratch.let_const_u64(1)?;
 let let_ix = scratch.ix_let_single(&one)?;
-let assert_ix = scratch.ix_assert(&expr::non_zero(one.as_expr()))?;
+let assert_ix = scratch.ix_assert(&expr::non_zero(expr::r(&one)))?;
 // send [reset_ix, let_ix, assert_ix]
 ```
 
 Create once with `FrameScratch::plan_public_frame(...)`.
+
+## What’s new in 0.2.0
+
+- **Ambient `Expr` reads:** read `frameGeneration` / `frameIndexCount` / `frameAuthority`, Clock fields, and `sysvarRentMinimumBalance(dataLenExpr)` directly inside `ixAssert` / `ixIfElse` without spending a tape `let`.
+- **Cross-Frame lets (`ForeignFrame*`):** read another Frame’s values or headers (`foreignFrameValue`, `foreignFrameGeneration`, `foreignFrameIndexCount`, `foreignFrameAuthority`).
+- **`ifx_close_frame` `destination`:** rent refunds go to a writable `destination` account (TS `ixCloseFrame(authority, { destination })`, Go `IxCloseFrame(authority, destination)`, Rust `build_ix_close_frame(frame, authority, destination, opts)`; planner helpers default to `authority`).
 
 ## Next steps
 
