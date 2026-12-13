@@ -662,7 +662,7 @@ export const GLOSSARY_BY_ID: Record<string, GlossaryEntry> = {
   ),
   sysvarClockEpochStartTimestamp: sysvarLet(
     'sysvarClockEpochStartTimestamp',
-    'U64',
+    'I64',
     'epoch_start_timestamp',
     '本 epoch 起始时间戳',
   ),
@@ -680,7 +680,7 @@ export const GLOSSARY_BY_ID: Record<string, GlossaryEntry> = {
   ),
   sysvarClockUnixTimestamp: sysvarLet(
     'sysvarClockUnixTimestamp',
-    'U64',
+    'I64',
     'unix_timestamp',
     'Unix 时间戳',
   ),
@@ -958,7 +958,7 @@ export const GLOSSARY_BY_ID: Record<string, GlossaryEntry> = {
   ),
   stakeLockupUnixTimestamp: accountFieldLet(
     'stakeLockupUnixTimestamp',
-    'U64',
+    'I64',
     'Lockup unix timestamp',
     'Lockup 的 Unix 时间',
     { accountKind: 'Stake' },

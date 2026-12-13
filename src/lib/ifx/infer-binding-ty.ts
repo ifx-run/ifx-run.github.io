@@ -34,18 +34,19 @@ export function inferLetBindingTy(
     case 'stakeDelegationStake':
     case 'stakeDelegationActivationEpoch':
     case 'stakeDelegationDeactivationEpoch':
-    case 'stakeLockupUnixTimestamp':
     case 'stakeLockupEpoch':
     case 'stakeRentExemptReserve':
     case 'stakeCreditsObserved':
     case 'sysvarClockSlot':
-    case 'sysvarClockEpochStartTimestamp':
     case 'sysvarClockEpoch':
     case 'sysvarClockLeaderScheduleEpoch':
-    case 'sysvarClockUnixTimestamp':
     case 'frameGeneration':
     case 'foreignFrameGeneration':
       return 'U64'
+    case 'sysvarClockUnixTimestamp':
+    case 'sysvarClockEpochStartTimestamp':
+    case 'stakeLockupUnixTimestamp':
+      return 'I64'
     case 'frameIndexCount':
     case 'foreignFrameIndexCount':
       return 'U16'
@@ -135,12 +136,13 @@ function inferExprTy(
       return 'Pubkey'
     case 'frameGeneration':
     case 'sysvarClockSlot':
-    case 'sysvarClockEpochStartTimestamp':
     case 'sysvarClockEpoch':
     case 'sysvarClockLeaderScheduleEpoch':
-    case 'sysvarClockUnixTimestamp':
     case 'sysvarRentMinimumBalance':
       return 'U64'
+    case 'sysvarClockUnixTimestamp':
+    case 'sysvarClockEpochStartTimestamp':
+      return 'I64'
     case 'frameIndexCount':
       return 'U16'
     case 'not':
