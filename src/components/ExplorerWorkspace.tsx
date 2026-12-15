@@ -54,6 +54,7 @@ import {
 } from '../lib/solana/bytes'
 import {
   DEFAULT_RPC_URL,
+  DEVNET_RPC_URL,
   getStoredRpcUrl,
   setStoredRpcUrl,
 } from '../lib/solana/rpc'
@@ -2164,13 +2165,22 @@ function RpcSettingsModal({
             />
           </div>
           <div className="rpc-settings-actions">
-            <button
-              type="button"
-              className="ghost"
-              onClick={() => setDraft(DEFAULT_RPC_URL)}
-            >
-              {t.rpcSettingsReset}
-            </button>
+            <div className="rpc-settings-presets">
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setDraft(DEFAULT_RPC_URL)}
+              >
+                {t.rpcSettingsReset}
+              </button>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setDraft(DEVNET_RPC_URL)}
+              >
+                {t.rpcSettingsDevnet}
+              </button>
+            </div>
             <div className="rpc-settings-actions-end">
               <button type="button" className="ghost" onClick={onClose}>
                 {t.frameRenameCancel}

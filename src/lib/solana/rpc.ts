@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'ifx.run.rpcUrl'
 
 export const DEFAULT_RPC_URL = 'https://api.mainnet-beta.solana.com'
+export const DEVNET_RPC_URL = 'https://api.devnet.solana.com'
 
 export function getStoredRpcUrl(): string {
   try {

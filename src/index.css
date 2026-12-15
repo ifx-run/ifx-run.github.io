@@ -1620,6 +1620,11 @@ a.tx-signature-solscan:hover {
   gap: 0.5rem;
   margin-top: 0.15rem;
 }
+.rpc-settings-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
 .rpc-settings-actions-end {
   display: flex;
   gap: 0.5rem;
