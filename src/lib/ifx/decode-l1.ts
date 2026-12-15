@@ -64,6 +64,16 @@ export type IfxL1View = {
    * assumes `$0` but flags the risk.
    */
   missingFrameReset?: boolean
+  /**
+   * True when `ifx_assert` / `ifx_assert_multi` uses the Anchor optional-None
+   * sentinel (program id) instead of a Frame account (0.2.1+).
+   */
+  frameOmitted?: boolean
+  /**
+   * True when Frame was omitted on-wire but the condition still reads tape /
+   * frame ambient exprs — on-chain this is `FrameRequired` (6046).
+   */
+  frameRequiredMissing?: boolean
 }
 
 /** Structured RawPatched CPI map for explorer hex-strip visualization. */

@@ -1,7 +1,7 @@
 {
   "repo": "ifx-run/ifx",
-  "ref": "7fd3b0a1168838ede709c8fa19c4d5db6e769174",
-  "note": "Pin a tag (e.g. v0.1.3) or commit SHA. CI / prebuild syncs only the allowlist below.",
+  "ref": "d0a2880613be7c60f49ccd048a12e39ffb605e6e",
+  "note": "Pin a tag (e.g. v0.2.1) or commit SHA. CI / prebuild syncs only the allowlist below. Currently main @ 0.2.1 (optional Frame on assert).",
   "allowlist": [
     "README.md",
     "README.zh-CN.md",

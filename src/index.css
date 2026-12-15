@@ -1373,6 +1373,16 @@ a.tx-signature-solscan:hover {
   font-size: 0.8rem;
   line-height: 1.35;
 }
+.l1-note {
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--ifx) 40%, transparent);
+  background: color-mix(in srgb, var(--ifx) 10%, transparent);
+  color: color-mix(in srgb, var(--ifx) 70%, #e2e8f0);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
 .l1-lines {
   list-style: none;
   margin: 0;

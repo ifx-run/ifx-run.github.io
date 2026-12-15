@@ -2,15 +2,15 @@
 
 安装 Ifx SDK，按 **两笔交易** 走通 Frame（先 create 一次 → 业务笔以 `ixReset` 开头），再到 [浏览器](/explorer) 粘贴 wire 做离线校验。
 
-请锁定 **`0.2.0`**。省略 `programId` 时默认打 **主网**（`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`）。Localnet / Devnet 请显式传入 `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`。
+请锁定 **`0.2.1`**。省略 `programId` 时默认打 **主网**（`ifxmwWVVZDmXN2DUVf7wtJYCXTRY4QsL5rzmNkXzxbj`）。Localnet / Devnet 请显式传入 `IFX_LOCALNET_PROGRAM_ID` / `IFX_DEVNET_PROGRAM_ID`。
 
 ## 选择语言
 
 | SDK | 安装 | 示例 |
 |-----|------|------|
-| **TypeScript** | `npm i @ifx-run/sdk@0.2.0 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
-| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.2.0` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
-| **Rust** | `cargo add ifx-sdk@0.2.0` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
+| **TypeScript** | `npm i @ifx-run/sdk@0.2.1 @solana/web3.js` | [sdk/examples](https://github.com/ifx-run/ifx/tree/main/sdk/examples) |
+| **Go** | `go get github.com/ifx-run/ifx/go-sdk@v0.2.1` | [go-sdk/examples](https://github.com/ifx-run/ifx/tree/main/go-sdk/examples) |
+| **Rust** | `cargo add ifx-sdk@0.2.1` | [rust-sdk](https://github.com/ifx-run/ifx/tree/main/rust-sdk) |
 
 ## 固定形态（三语言相同）
 
@@ -101,6 +101,10 @@ let assert_ix = scratch.ix_assert(expr::non_zero(&one))?;
 ```
 
 一次性 create 用 `FrameScratch::plan_public_frame(...)`。
+
+## 0.2.1 新变化
+
+- **`ifx_assert` / `ifx_assert_multi` Frame 可选：** 不依赖 Frame 的条件（常量 + sysvar ambient）在链上省略 Frame（Anchor optional None = program id 哨兵）。读取 tape / `frameGeneration` / `frameIndexCount` / `frameAuthority` 的条件仍须传 Frame（省略则 **`FrameRequired` 6046**）。discriminator 不变；需 program **0.2.1**。
 
 ## 0.2.0 新变化
 

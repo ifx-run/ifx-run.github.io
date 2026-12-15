@@ -119,6 +119,10 @@ import {
   type FrameView,
 } from '../lib/ifx/frame-bindings'
 import {
+  assertFrameOmitted,
+  isAssertLikeIx,
+} from '../lib/ifx/assert-frame'
+import {
   inferFrameWriteGates,
   ixHasWriteAuthority,
   type FramePrivacy,
@@ -1814,9 +1818,11 @@ function InstructionList({
         <ol className="timeline">
         {instructions.map((ix, listIndex) => {
           const open = expanded.has(ix.index)
-          const frameAddr = ix.isIfx
-            ? ix.accounts[ifxFrameAccountIndex(ix)]?.address
-            : undefined
+          const frameSlot = ix.isIfx ? ifxFrameAccountIndex(ix) : null
+          const frameAddr =
+            ix.isIfx && frameSlot !== null
+              ? ix.accounts[frameSlot]?.address
+              : undefined
           const txIndex =
             'txIndex' in ix && typeof ix.txIndex === 'number'
               ? ix.txIndex
@@ -3026,8 +3032,9 @@ function InstructionBody({
   }, [])
 
   const frameIdx = ix.isIfx ? ifxFrameAccountIndex(ix) : 0
+  // Optional Frame sentinel (assert 0.2.1+) still occupies keys[0].
   const remainingBase = ix.isIfx
-    ? frameIdx + 1 + (hasWriteAuthority ? 1 : 0)
+    ? (frameIdx === null ? 1 : frameIdx + 1) + (hasWriteAuthority ? 1 : 0)
     : 0
 
   /**
@@ -3212,6 +3219,16 @@ function InstructionBody({
           {ix.l1.missingFrameReset && (
             <p className="l1-warn" role="status">
               {t.missingFrameResetWarn}
+            </p>
+          )}
+          {ix.l1.frameRequiredMissing && (
+            <p className="l1-warn" role="status">
+              {t.frameRequiredMissingWarn}
+            </p>
+          )}
+          {ix.l1.frameOmitted && !ix.l1.frameRequiredMissing && (
+            <p className="l1-note" role="status">
+              {t.frameOmittedNote}
             </p>
           )}
           <ul className="l1-lines">
@@ -3590,11 +3607,16 @@ function BindingColoredText({
   return <>{nodes}</>
 }
 
-/** Frame account slot: create/close put frame at index 1; other Ifx ixs at 0. */
+/**
+ * Frame account slot: create/close put frame at index 1; other Ifx ixs at 0.
+ * Returns `null` when assert/assert_multi omitted Frame (program-id sentinel, 0.2.1+).
+ */
 function ifxFrameAccountIndex(ix: {
   ifxName?: string
+  programId?: string
+  accounts?: readonly { address: string }[]
   l1?: { args: { kind: string } }
-}): number {
+}): number | null {
   const kind = ix.l1?.args.kind
   const name = ix.ifxName
   if (
@@ -3605,11 +3627,19 @@ function ifxFrameAccountIndex(ix: {
   ) {
     return 1
   }
+  if (isAssertLikeIx(ix) && assertFrameOmitted(ix)) {
+    return null
+  }
   return 0
 }
 
 function ifxAccountLabel(
-  ix: { ifxName?: string; l1?: { args: { kind: string } } },
+  ix: {
+    ifxName?: string
+    programId?: string
+    accounts?: readonly { address: string }[]
+    l1?: { args: { kind: string } }
+  },
   i: number,
   t: ReturnType<typeof useApp>['t'],
   hasWriteAuthority = false,
@@ -3626,6 +3656,9 @@ function ifxAccountLabel(
     if (i === 0) return t.accountPayer
     if (i === 1) return t.accountFrame
     return null
+  }
+  if (isAssertLikeIx(ix) && i === 0 && assertFrameOmitted(ix)) {
+    return t.accountFrameOmitted
   }
   if (hasWriteAuthority && i === 1) {
     return t.accountAuthority

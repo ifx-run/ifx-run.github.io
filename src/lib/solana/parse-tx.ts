@@ -12,6 +12,10 @@ import {
   IFX_IX_SHORT,
   type IfxIxName,
 } from '../ifx/decode-l0'
+import {
+  assertCondNeedsFrame,
+  isAssertFrameSentinel,
+} from '../ifx/assert-frame'
 import { tryDecodeIfxL1, type IfxL1View } from '../ifx/decode-l1'
 import { formatL1Lines, formatL1Summary } from '../ifx/format-l1'
 import { identifyIfxProgram, type IfxCluster } from '../ifx/program-ids'
@@ -203,6 +207,8 @@ export function applyFrameBindingCursor(
       ...l1,
       bindingBase: undefined,
       missingFrameReset: undefined,
+      frameOmitted: undefined,
+      frameRequiredMissing: undefined,
       lines: formatL1Lines(l1.args),
       summary: formatL1Summary(l1.args),
     }
@@ -213,7 +219,18 @@ export function applyFrameBindingCursor(
       : l1.args.kind === 'let_patched_cpi'
         ? l1.args.lets.length
         : 0
-  if (appendCount === 0) return l1
+  if (appendCount === 0) {
+    // Preserve assert frame-omitted annotations (set by annotateAssertFrame).
+    if (l1.frameOmitted) {
+      const opts = { frameOmitted: true }
+      return {
+        ...l1,
+        lines: formatL1Lines(l1.args, opts),
+        summary: formatL1Summary(l1.args, opts),
+      }
+    }
+    return l1
+  }
 
   const missingFrameReset = !cursor.sawFrameStart
   const bindingBase = cursor.nextIndex
@@ -230,6 +247,30 @@ export function applyFrameBindingCursor(
 }
 
 /**
+ * Mark `ifx_assert` / `ifx_assert_multi` when keys[0] is the program-id
+ * sentinel (Frame omitted, 0.2.1+) or when Frame is missing but required.
+ */
+export function annotateAssertFrame(
+  l1: IfxL1View,
+  accounts: readonly { address: string }[],
+  programId: string,
+): IfxL1View {
+  if (l1.args.kind !== 'assert' && l1.args.kind !== 'assert_multi') return l1
+  const omitted = isAssertFrameSentinel(accounts[0]?.address, programId)
+  const needs = assertCondNeedsFrame(l1.args)
+  if (!omitted && !needs) return l1
+  if (!omitted) return l1
+  const opts = { frameOmitted: true }
+  return {
+    ...l1,
+    frameOmitted: true,
+    frameRequiredMissing: needs,
+    lines: formatL1Lines(l1.args, opts),
+    summary: formatL1Summary(l1.args, opts),
+  }
+}
+
+/**
  * Re-assign `$N` / missingFrameReset across an ordered instruction list
  * (one tx or a flattened continuation session).
  */
@@ -240,14 +281,20 @@ export function rebindFrameBindings(
   const cursor = start ?? createFrameBindingCursor()
   return instructions.map((ix) => {
     if (!ix.l1) return { ...ix }
-    const raw: IfxL1View = {
-      ...ix.l1,
-      bindingBase: undefined,
-      missingFrameReset: undefined,
-      lines: formatL1Lines(ix.l1.args),
-      summary: formatL1Summary(ix.l1.args),
-    }
-    const l1 = applyFrameBindingCursor(raw, cursor)
+    const annotated = annotateAssertFrame(
+      {
+        ...ix.l1,
+        bindingBase: undefined,
+        missingFrameReset: undefined,
+        frameOmitted: undefined,
+        frameRequiredMissing: undefined,
+        lines: formatL1Lines(ix.l1.args),
+        summary: formatL1Summary(ix.l1.args),
+      },
+      ix.accounts,
+      ix.programId,
+    )
+    const l1 = applyFrameBindingCursor(annotated, cursor)
     const short = ix.ifxShort
     return {
       ...ix,
@@ -289,7 +336,10 @@ function mapInstructions(
           const decoded = decodeIfxInstruction(data)
           const rawL1 = tryDecodeIfxL1(data)
           const l1 = rawL1
-            ? applyFrameBindingCursor(rawL1, frameCursor)
+            ? applyFrameBindingCursor(
+                annotateAssertFrame(rawL1, accounts, programId),
+                frameCursor,
+              )
             : undefined
           const short = IFX_IX_SHORT[decoded.name]
           return {

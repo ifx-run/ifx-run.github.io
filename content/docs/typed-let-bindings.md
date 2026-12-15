@@ -102,7 +102,7 @@ Tests: [`tests/lighthouse_coverage_lets.ts`](../tests/lighthouse_coverage_lets.t
 | 71 | `ForeignFrameIndexCount` | U16 | remaining Frame |
 | 72 | `ForeignFrameAuthority` | Pubkey | remaining Frame |
 
-`ForeignFrame*` aimed at this instruction's `frame` fails with `ForeignFrameIsSelf` (6045). SDK planners take the type from the source `ScratchValue` (`letForeignFrameValue`) or an explicit `ValueType` (`plan_foreign_frame_value`).
+`ForeignFrame*` aimed at this instruction's `frame` fails with `ForeignFrameIsSelf` (6045). Prefer handle APIs: `letForeignFrameValue(source)` / `foreignFrameValue(source)` (origin Frame + type from the handle). Cross-process escape hatch: `letForeignFrameValueAt(frame, index, ty)` / `foreign_frame_value_at`.
 
 **Next append-only tag: `73`.**
 

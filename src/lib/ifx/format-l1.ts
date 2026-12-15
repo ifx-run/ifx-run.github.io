@@ -180,6 +180,8 @@ export type FormatL1Options = {
    * Shared across lets until create/reset; not per-instruction.
    */
   bindingBase?: number
+  /** Assert Frame omitted (0.2.1+ program-id sentinel). */
+  frameOmitted?: boolean
 }
 
 /** Human-readable lines describing what the instruction does. */
@@ -203,10 +205,17 @@ export function formatL1Lines(
       return decoded.bindings.map((b, i) =>
         formatLetBinding(b, bindingBase + i),
       )
-    case 'assert':
-      return [`assert ${formatExpr(decoded.cond)}`]
-    case 'assert_multi':
-      return decoded.conds.map((c, i) => `[${i}] assert ${formatExpr(c)}`)
+    case 'assert': {
+      const line = `assert ${formatExpr(decoded.cond)}`
+      return opts.frameOmitted ? [`${line} · no frame`] : [line]
+    }
+    case 'assert_multi': {
+      const lines = decoded.conds.map((c, i) => `[${i}] assert ${formatExpr(c)}`)
+      if (opts.frameOmitted) {
+        return [...lines, 'no frame (constants / sysvar only)']
+      }
+      return lines
+    }
     case 'patched_cpi':
       return [formatCpi(decoded.cpi, 0).replace(/^ {2}/, '')]
     case 'let_patched_cpi':
@@ -246,7 +255,8 @@ export function formatL1Summary(
     return `if ${formatExpr(decoded.cond)} → then ${decoded.thenArm.kind} / else ${decoded.elseArm.kind}`
   }
   if (decoded.kind === 'assert_multi') {
-    return `assert_multi ×${decoded.conds.length}`
+    const base = `assert_multi ×${decoded.conds.length}`
+    return opts.frameOmitted ? `${base} · no frame` : base
   }
   return lines[0]!
 }

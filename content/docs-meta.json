@@ -1,8 +1,8 @@
 {
   "repo": "ifx-run/ifx",
-  "ref": "7fd3b0a1168838ede709c8fa19c4d5db6e769174",
-  "sha": "7fd3b0a1168838ede709c8fa19c4d5db6e769174",
-  "syncedAt": "2026-12-10T03:33:19.678Z",
+  "ref": "d0a2880613be7c60f49ccd048a12e39ffb605e6e",
+  "sha": "d0a2880613be7c60f49ccd048a12e39ffb605e6e",
+  "syncedAt": "2026-12-15T06:37:59.371Z",
   "files": [
     "readme.md",
     "readme.zh-CN.md",
@@ -27,5 +27,5 @@
     "typed-let-bindings.md",
     "typed-let-bindings.zh-CN.md"
   ],
-  "githubTreeUrl": "https://github.com/ifx-run/ifx/tree/7fd3b0a1168838ede709c8fa19c4d5db6e769174/docs"
+  "githubTreeUrl": "https://github.com/ifx-run/ifx/tree/d0a2880613be7c60f49ccd048a12e39ffb605e6e/docs"
 }

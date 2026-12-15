@@ -20,6 +20,7 @@ type IxSlice = {
   accounts: { address: string }[]
   l1?: {
     bindingBase?: number
+    frameOmitted?: boolean
     args: {
       kind: string
       bindings?: DecodedLetBinding[]
@@ -56,6 +57,13 @@ export function collectFrameViews(
   for (const ix of instructions) {
     if (!ix.isIfx || !ix.l1) continue
     const kind = ix.l1.args.kind
+    // assert / assert_multi with Frame omitted (0.2.1+ sentinel) — skip.
+    if (
+      (kind === 'assert' || kind === 'assert_multi') &&
+      ix.l1.frameOmitted
+    ) {
+      continue
+    }
     const frameSlot =
       kind === 'create_frame' || kind === 'close_frame' ? 1 : 0
     const frame = ix.accounts[frameSlot]?.address

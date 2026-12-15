@@ -218,7 +218,7 @@ SDK：`letBuilder.accountProgramOwner(acc)`、`splTokenAccountOwnerIsDerived(ata
 | 71 | `ForeignFrameIndexCount` | U16 | remaining Frame |
 | 72 | `ForeignFrameAuthority` | Pubkey | remaining Frame |
 
-`ForeignFrame*` 指向本指令的 `frame` 时失败，错误 `ForeignFrameIsSelf`（6045）。SDK 类型来自源 `ScratchValue`（`letForeignFrameValue`）或显式 `ValueType`（`plan_foreign_frame_value`）。
+`ForeignFrame*` 指向本指令的 `frame` 时失败，错误 `ForeignFrameIsSelf`（6045）。优先句柄 API：`letForeignFrameValue(source)` / `foreignFrameValue(source)`（来源 Frame 与类型都在句柄上）。跨进程逃生口：`letForeignFrameValueAt(frame, index, ty)` / `foreign_frame_value_at`。
 
 **下一 append-only tag：`73`。**
 

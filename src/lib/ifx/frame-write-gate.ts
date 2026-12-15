@@ -111,6 +111,16 @@ export function inferFrameWriteGates(
       continue
     }
 
+    // assert / assert_multi may use program-id sentinel instead of Frame (0.2.1+).
+    if (
+      kind === 'assert' ||
+      kind === 'assert_multi' ||
+      name === 'ifx_assert' ||
+      name === 'ifx_assert_multi'
+    ) {
+      continue
+    }
+
     const frame = ix.accounts[0]?.address
     if (!frame) continue
 

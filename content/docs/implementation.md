@@ -133,8 +133,8 @@ Comparisons: `infer_expr_ty` on subtrees; lhs/rhs types must match.
 
 ## 6. Conditional execution
 
-- `ifx_assert(cond: Expr)` — revert if false
-- `ifx_assert_multi(args: AssertMultiArgs)` — revert on first false (`AssertFailedMulti`; index in return data)
+- `ifx_assert(cond: Expr)` — revert if false. **Frame account optional** (omit when `cond` is frame-free: constants + sysvar ambient only; missing Frame while needed → `FrameRequired` 6046)
+- `ifx_assert_multi(args: AssertMultiArgs)` — revert on first false (`AssertFailedMulti`; index in return data). Same optional Frame rule as `ifx_assert`
 - `ifx_patched_cpi(arm: Cpi)` — one **RawPatched** or **Structured** step (requires patch apply)
 - `ifx_if_else(args: IfElseArgs)` — `cond` + two [`IfElseArm`] sides
 - `ifx_let_patched_cpi(args: LetPatchedCpiArgs)` — one CPI, then append `{ ty, offset: u16 }` slices of that call's return data (1–255). Top-level only. Static, non-empty RawPatched, or Structured. Logs `cpi …` then `let $N: ty = return_data[+offset]; //= value`

@@ -96,6 +96,7 @@ export const copy = {
     accounts: 'Accounts',
     accountIndex: 'Index',
     accountFrame: 'frame',
+    accountFrameOmitted: 'frame (omitted)',
     accountAuthority: 'authority',
     accountDestination: 'destination',
     accountPayer: 'payer',
@@ -120,6 +121,10 @@ export const copy = {
     payloadBytes: 'payload bytes after disc',
     missingFrameResetWarn:
       'No create_frame / reset_frame before this let in the transaction. Binding indexes are shown from $0 — they may continue from an earlier tx in the same bundle.',
+    frameOmittedNote:
+      'Frame account omitted (0.2.1+): condition uses only constants / sysvar ambient exprs. keys[0] is the program-id sentinel.',
+    frameRequiredMissingWarn:
+      'Frame was omitted but this condition reads tape or frame ambient values — on-chain this fails with FrameRequired (6046).',
     addContinuation: 'Add continuation',
     addContinuationDisabled: 'Paste a transaction first',
     removeContinuation: 'Remove continuation',
@@ -280,6 +285,7 @@ export const copy = {
     accounts: '账户',
     accountIndex: '索引',
     accountFrame: 'frame',
+    accountFrameOmitted: 'frame（已省略）',
     accountAuthority: 'authority',
     accountDestination: 'destination',
     accountPayer: 'payer',
@@ -303,6 +309,10 @@ export const copy = {
     payloadBytes: 'discriminator 后的 payload 字节',
     missingFrameResetWarn:
       '本交易在此 let 之前没有 create_frame / reset_frame。绑定下标按 $0 起算展示 — 若与同 bundle 前一笔交易衔接，实际下标可能不是从 0 开始。',
+    frameOmittedNote:
+      '已省略 Frame 账户（0.2.1+）：条件仅使用常量 / sysvar ambient。keys[0] 为 program id 哨兵。',
+    frameRequiredMissingWarn:
+      '已省略 Frame，但条件仍读取 tape 或 frame ambient — 链上会以 FrameRequired（6046）失败。',
     addContinuation: '追加续写交易',
     addContinuationDisabled: '请先粘贴一笔交易',
     removeContinuation: '移除续写',

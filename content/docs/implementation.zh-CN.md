@@ -125,8 +125,8 @@ pub struct Value { pub index: u8 }  // binding index（0 起 append 顺序）
 
 ## 6. 条件执行
 
-- `ifx_assert(cond: Expr)` — 为 false 则 revert
-- `ifx_assert_multi(args: AssertMultiArgs)` — 首条 false 则 revert（`AssertFailedMulti`；index 在 return data）
+- `ifx_assert(cond: Expr)` — 为 false 则 revert。**Frame 账户可选**（条件不依赖 Frame——仅常量 + sysvar ambient——时可省略；需要 Frame 却省略 → `FrameRequired` 6046）
+- `ifx_assert_multi(args: AssertMultiArgs)` — 首条 false 则 revert（`AssertFailedMulti`；index 在 return data）。Frame 可选规则同 `ifx_assert`
 - `ifx_patched_cpi(arm: Cpi)` — 一条 **RawPatched** 或 **Structured** 步（须 apply patch）
 - `ifx_if_else(args: IfElseArgs)` — `cond` + 两侧 [`IfElseArm`]
 - `ifx_let_patched_cpi(args: LetPatchedCpiArgs)` — 一次 CPI，再把该次 return data 的 `{ ty, offset: u16 }` 切片 append（1–255 条）。仅顶层。Static、非空 RawPatched 或 Structured。日志先 `cpi …`，再 `let $N: ty = return_data[+offset]; //= value`
